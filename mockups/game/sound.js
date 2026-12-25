@@ -129,8 +129,8 @@ export const RECORDINGS = [
 export const sfx = {
   tap: null, // проверка подставляет сюда функцию и видит каждый вызов
   enable: engine.enable, disable: engine.disable, hidden: engine.hidden,
-  /** Одиночный звук в кадр касания. o: { gain, rate, pan, delay }. */
-  play(id, o = {}) { if (still) return; sfx.tap?.('play', id, o.gain ?? 1, o.delay ?? 0); engine.play(id, o); },
+  /** Одиночный звук в кадр касания. o: { gain, rate, pan, delay, m }. m: материал M1…M7; есть запись «номер:материал», звучит она. */
+  play(id, o = {}) { if (still) return; sfx.tap?.('play', id, o.gain ?? 1, o.delay ?? 0); engine.play(o.m && files[`${id}:${o.m}`] ? `${id}:${o.m}` : id, o); },
   /** Длящийся звук. Возвращает { set(gain, rate), stop(время затухания) }. Остановить обязан тот, кто запустил. */
   loop(id, o = {}) {
     const l = engine.loop(id, o); let live = true; sfx.tap?.('loop', id, o.gain ?? 1, 0);

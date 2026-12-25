@@ -831,21 +831,21 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
   function poke(name, x) {
     if (!world.active || !name) return false;
     const S = state.active, n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
-    if (kind === 'radio') { pressButton(S, S.buttonCount % 4, false); sound('R09', { gain: 0.42, rate: 0.88, pan: -0.3 }); return true; }
+    if (kind === 'radio') { pressButton(S, S.buttonCount % 4, false); sound('R09', { m: 'M2', gain: 0.42, rate: 0.88, pan: -0.3 }); return true; }
     if (kind === 'button') { pressButton(S, n < 0 ? 0 : (n % 4), false); return true; }
     if (kind === 'peg') {
       let p = n >= 0 ? S.pegs.map[n] : null;
       if (!p) p = S.anchor;
       S.press.push({ k: p.k, t0: T }); S.waves.push({ x: p.x, z: p.z, t0: T + WAVE_AT, pegs: waveNear(S, p), hit: 0 });
       const pan = pegPan(S, p), rate = 1.1 - 0.1 * p.s;
-      sound('R09', { gain: 0.68, rate, pan });
+      sound('R09', { m: 'M1', gain: 0.68, rate, pan });
       sound('R29', { gain: 0.52, rate: rate + 0.04, pan });
       return true;
     }
     if (kind === 'headphones') {
       S.hpClicks.push(T); sound('R12', { gain: 0.62, rate: 0.94 });
       later(T + 0.04, () => startGlance('viewer', 0.85));
-      later(T + 0.12, () => { S.rockPress.push(T); sound('R09', { gain: 0.42, rate: 0.9, pan: -0.3 }); });
+      later(T + 0.12, () => { S.rockPress.push(T); sound('R09', { m: 'M2', gain: 0.42, rate: 0.9, pan: -0.3 }); });
       return true;
     }
     if (kind === 'scarf') { S.scarfClicks.push(T); if (S.scarfClicks.length > 4) S.scarfClicks.shift(); sound('R12', { gain: 0.58, rate: 0.9 }); return true; }

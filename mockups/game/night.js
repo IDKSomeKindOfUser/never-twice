@@ -644,8 +644,8 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       pokeJar(k); return true;
     }
     if (kind === 'jar') { pokeJar(k); return true; }
-    if (kind === 'laptop') { lapRock.kick(-k * 0.95); lapJig.kick(k * 0.06); sfx.play('R09', { gain: clamp(0.35 + 0.95 * Math.abs(k) * 0.35, 0.4, 0.8), rate: 0.95, pan: 0.05 }); if (tapT <= 0) { tapT = TAP; sfx.play('R12', { gain: 0.35, rate: 1.15, pan: -0.2 }); } return true; }
-    if (kind === 'lamp') { lampSwingZ.kick(k * 0.45); lampSwingX.kick(-0.2); lampLevel.kick(lampUnlocked ? 0.25 : 0.65); sfx.play('R09', { gain: clamp(0.35 + 0.45 * Math.abs(k) * 0.45, 0.4, 0.8), rate: 1.05, pan: 0.3 }); return true; }
+    if (kind === 'laptop') { lapRock.kick(-k * 0.95); lapJig.kick(k * 0.06); sfx.play('R09', { m: 'M2', gain: clamp(0.35 + 0.95 * Math.abs(k) * 0.35, 0.4, 0.8), rate: 0.95, pan: 0.05 }); if (tapT <= 0) { tapT = TAP; sfx.play('R12', { gain: 0.35, rate: 1.15, pan: -0.2 }); } return true; }
+    if (kind === 'lamp') { lampSwingZ.kick(k * 0.45); lampSwingX.kick(-0.2); lampLevel.kick(lampUnlocked ? 0.25 : 0.65); sfx.play('R09', { m: 'M2', gain: clamp(0.35 + 0.45 * Math.abs(k) * 0.45, 0.4, 0.8), rate: 1.05, pan: 0.3 }); return true; }
     if (kind === 'hero') { hero.kick(0.12); wakeT = 1.6; sleepT = 0; sfx.play('R07', { gain: 0.9, rate: 0.85, pan: -0.3 }); return true; }
     return false;
   }

@@ -326,7 +326,7 @@ function bake(scope, stop = []) {
         push(rig.toteRock, k * 1.4, 0.12); push(rig.toteHop, 2.2, 0.16); push(rig.toteSq, 1.7, 0.14);
         sfx.play('R12', { gain: 0.55, rate: 1.0, pan: -0.15 });
         rig.inners.forEach((b, i) => at(0.05 + i * 0.075, () => { push(b.y, 4.8, 0.44); push(b.rz, -k * (1.0 + 0.2 * i), 0.16); push(b.ry, k * 0.6, 0.10); sfx.play('R07', { gain: 0.22 + 0.03 * i, rate: 0.95 + 0.05 * i, pan: -0.15 }); sfx.play('R29', { gain: 0.12, rate: 1.15, pan: -0.15 }); }));
-      } else if (name === 'sock') { push(rig.swing, k * 2.15, 0.35); sfx.play('R12', { gain: 0.48, rate: 1.15 }); sfx.play('R09', { gain: 0.18, rate: 1.2 }); }
+      } else if (name === 'sock') { push(rig.swing, k * 2.15, 0.35); sfx.play('R12', { gain: 0.48, rate: 1.15 }); sfx.play('R09', { m: 'M1', gain: 0.18, rate: 1.2 }); }
       else if (name === 'trash') {
         const tok = ++binTok;
         rig.binPedal.to(0.32, 0.15); rig.binLid.to(-0.95, 0.5); rig.binJig.kick(0.5);
@@ -341,11 +341,11 @@ function bake(scope, stop = []) {
       } else if (name === 'present') {
         rig.pLid.kick(2.6); rig.pLidR.kick(k * 0.9); rig.bowR.kick(k * 2.4); rig.bowX.kick(1.6);
         sfx.play('R07', { gain: 0.52, rate: 0.95, pan: -0.15 });
-        sfx.play('R09', { gain: 0.38, rate: 1.12, pan: -0.15 });
+        sfx.play('R09', { m: 'M6', gain: 0.38, rate: 1.12, pan: -0.15 });
         sfx.play('R12', { gain: 0.42, rate: 1.06, pan: -0.15 });
       } else if (name === 'router') {
         push(rig.ants[0].z, -3.2, 0.38); push(rig.ants[1].z, 3.2, 0.38); rig.ants.forEach((a) => push(a.x, 0.9, 0.16)); push(rig.rHop, 2.0, 0.16); push(rig.rRock, k * 0.45, 0.055);
-        sfx.play('R09', { gain: 0.58, rate: 1.05, pan: 0.2 });
+        sfx.play('R09', { m: 'M2', gain: 0.58, rate: 1.05, pan: 0.2 });
         for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 5; i++) {
           at(0.02 + pass * 0.36 + 0.065 * i, () => { push(rig.energy[i], 7, 0.5); if (!pass) sfx.play('R36', { gain: 0.17, rate: 1.0, pan: 0.2 }); });
           if (pass) at(0.50 + 0.065 * i, () => rig.energy[i].to(0.55));

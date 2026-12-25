@@ -404,7 +404,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   const drumGain = (sp) => clamp(0.15 + sp * 0.07, 0.15, 0.5);
   const startDrum = (gain = 0.2) => { if (!drumSfx && !warming) drumSfx = sfx.loop('R28', { gain }); };
   const stopDrum = (fade = 0.35) => { if (drumSfx) { drumSfx.stop(fade); drumSfx = null; } };
-  const washerKnock = (gain) => sfx.play('R09', { gain, rate: clamp(1.12 - 0.14 * wS, 0.9, 1.15), pan: -0.22 });
+  const washerKnock = (gain) => sfx.play('R09', { m: 'M4', gain, rate: clamp(1.12 - 0.14 * wS, 0.9, 1.15), pan: -0.22 });
   const itemPan = (it) => clamp((it.x - (WIDE ? 5.7 : 4.0)) * 0.06, -0.4, 0.4);
 
   /* ---------- прыжки: ног у фигурки нет, она скачет на подставке ---------- */

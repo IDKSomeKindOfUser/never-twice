@@ -262,7 +262,7 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
     else if (kind === 'soup') { const fast = omega.x >= 1; omega.x < 1 ? 0 : omega.to(Math.min(3.6, omega.x + 0.8), 0.35).then((ok) => ok && mode === 'in' && omega.to(1.85, 2.4)); ripple(x * 1.2, 0.6, 0.8); sound('R22', fast ? 0.55 : 0.4, { rate: 1.05, pan: clamp(x * 0.6, -0.4, 0.4) }); }
     else if (kind === 'hat') { hero.hat.toss(3.4); sfx.play('R07', { gain: 0.6, rate: 1.2 }); }
     else if (kind === 'veg') { const o = vegs[n < 0 ? Math.floor(rnd() * vegs.length) : n % vegs.length], pan = clamp(o.p.x * 0.25, -0.4, 0.4); if (o.mode === 'float') { leap(o, 1.12); sound('R07', 0.5, { rate: 1.08, pan }); } else if (o.mode === 'air') { o.lift = Math.min(3, (o.lift ?? 0) + 3); o.w.multiplyScalar(1.4).x += 3; sound('R07', 0.4, { rate: 1.08, pan }); } else sound('R07', 0.4, { rate: 1.08, pan }); }
-    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { gain: 0.9 }); }
+    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { m: 'M5', gain: 0.9 }); }
     else if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); }
     else if (kind === 'hero') { hero.kick(2.6); gaze = 'you'; gazeT = 1.8; hero.look(0.1, 0.1, 0.7); sfx.play('R07', { gain: 0.9, rate: 0.85 }); }
     else return false; return true;

@@ -190,7 +190,7 @@ export function makeWorld(opts) {
   const poke = (name, x = rnd() - 0.5) => {
     if (!api.active || !name) return false; const n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
     if (kind === 'hat') { hero.hat.toss(3.4); sfx.play('R07', { gain: 0.6, rate: 1.2 }); }
-    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { gain: 0.9 }); }
+    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { m: 'M5', gain: 0.9 }); }
     else if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); }
     else if (kind === 'hero') { hero.kick(2.6); hero.look(0.1, 0.1, 0.7); sfx.play('R07', { gain: 0.9, rate: 0.85 }); }
     else return hooks.poke ? !!hooks.poke(name, x) : false;

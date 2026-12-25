@@ -217,6 +217,7 @@ export async function makeBoard({ stage, phone = stage.phone }) {
 
   // ---- появление
   let rising = null, riseSndAt = -1;
+  const MATERIAL = { spool: 'M1', clock: 'M3', washer: 'M4' }; for (const k of ['door', 'finishbox', 'phones', 'laptop']) MATERIAL[k] = 'M2'; // материал стука при появлении
   function landSnd(it, t) {
     // волна появления: не больше ~14 одиночных в секунду, колода звучит всегда
     if (it.kind !== 'deck' && t - riseSndAt < 0.07) return;
@@ -224,7 +225,7 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     if (SOFT.has(it.kind)) sfx.play('R07', { gain: it.kind === 'mount' ? 0.55 : 0.45, rate: it.kind === 'mount' ? 0.85 : it.kind === 'yurt' ? 0.95 : 1.12, pan });
     else if (it.kind === 'deck') sfx.play('R14', { gain: 0.5, rate: 1, pan });
     else if (it.kind === 'rules') sfx.play('R13', { gain: 0.45, rate: 1, pan });
-    else sfx.play('R09', { gain: 0.55, rate: it.kind === 'clock' || it.kind === 'door' || it.kind === 'washer' ? 0.9 : it.kind === 'spool' || it.kind === 'phones' ? 1.15 : 1.02, pan });
+    else sfx.play('R09', { m: MATERIAL[it.kind], gain: 0.55, rate: it.kind === 'clock' || it.kind === 'door' || it.kind === 'washer' ? 0.9 : it.kind === 'spool' || it.kind === 'phones' ? 1.15 : 1.02, pan });
   }
   function pose(it, t, mute = false) {
     const u = clamp(t - it.delay, 0, RISE), on = t > it.delay;
@@ -269,18 +270,18 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     if (!it) return false;
     const n = it.pokes++, side = n % 2 ? -1 : 1, k = 1 + 0.16 * (rnd() - 0.5), o = it.o;
     switch (it.kind) {
-      case 'tree': o.a.push(-0.045 * side * k, 0.16); o.a.push(0.2 * side * k, 0.2, 0.11); o.c.push(0.07 * k, 0.2, 0.15); sfx.play('R07', { gain: 0.55 * k, rate: 1.16, pan: panOf(it) }); sfx.play('R12', { gain: 0.35, rate: 1.02, pan: panOf(it) }); break;
-      case 'door': o.a.push(-0.08, 0.16); o.a.push(0.8 * k, 0.26, 0.1); o.c.push(0.012 * side, 0.18, 0.2); sfx.play('R09', { gain: 0.5 * k, rate: 0.92, pan: panOf(it) }); sfx.play('R10', { gain: 0.55 * k, rate: 1, pan: panOf(it), delay: 0.09 }); break;
-      case 'washer': it.torque.push(10 * k, 0.6); o.c.push(0.025 * side, 0.2, 0.06); sfx.play('R09', { gain: 0.72 * k, rate: 0.88, pan: panOf(it) }); break;
+      case 'tree': o.a.push(-0.045 * side * k, 0.16); o.a.push(0.2 * side * k, 0.2, 0.11); o.c.push(0.07 * k, 0.2, 0.15); sfx.play('R07', { gain: 0.55 * k, rate: 1.16, pan: panOf(it) }); sfx.play('R12', { m: 'M7', gain: 0.35, rate: 1.02, pan: panOf(it) }); break;
+      case 'door': o.a.push(-0.08, 0.16); o.a.push(0.8 * k, 0.26, 0.1); o.c.push(0.012 * side, 0.18, 0.2); sfx.play('R09', { m: 'M2', gain: 0.5 * k, rate: 0.92, pan: panOf(it) }); sfx.play('R10', { gain: 0.55 * k, rate: 1, pan: panOf(it), delay: 0.09 }); break;
+      case 'washer': it.torque.push(10 * k, 0.6); o.c.push(0.025 * side, 0.2, 0.06); sfx.play('R09', { m: 'M4', gain: 0.72 * k, rate: 0.88, pan: panOf(it) }); break;
       case 'pot': o.a.push(-0.03 * side, 0.18); o.a.push(0.13 * side * k, 0.22, 0.12); o.c.push(0.05 * k, 0.22, 0.2); o.d.push(0.09 * side, 0.22, 0.24); sfx.play('R08', { gain: 0.8 * k, rate: 1, pan: panOf(it) }); break;
       case 'yurt': o.a.push(0.11 * k, 0.18); o.a.push(-0.06, 0.18, 0.2); o.c.push(0.03 * side, 0.2, 0.1); sfx.play('R07', { gain: 0.68 * k, rate: 0.95, pan: panOf(it) }); break;
-      case 'phones': o.a.push(-0.05 * side, 0.18); o.a.push(0.24 * side * k, 0.24, 0.12); sfx.play('R09', { gain: 0.58 * k, rate: 1.12, pan: panOf(it) }); sfx.play('R34', { gain: 0.35, rate: 1.1, pan: panOf(it) }); break;
-      case 'clock': o.a.push(0.12 * k, 0.22); sfx.play('R09', { gain: 0.8 * k, rate: 0.9, pan: panOf(it) }); break;
-      case 'laptop': o.a.push(-0.08, 0.16); o.a.push(0.36 * k, 0.22, 0.11); o.c.push(0.02, 0.2, 0.18); sfx.play('R09', { gain: 0.72 * k, rate: 1.06, pan: panOf(it) }); break;
+      case 'phones': o.a.push(-0.05 * side, 0.18); o.a.push(0.24 * side * k, 0.24, 0.12); sfx.play('R09', { m: 'M2', gain: 0.58 * k, rate: 1.12, pan: panOf(it) }); sfx.play('R34', { gain: 0.35, rate: 1.1, pan: panOf(it) }); break;
+      case 'clock': o.a.push(0.12 * k, 0.22); sfx.play('R09', { m: 'M3', gain: 0.8 * k, rate: 0.9, pan: panOf(it) }); break;
+      case 'laptop': o.a.push(-0.08, 0.16); o.a.push(0.36 * k, 0.22, 0.11); o.c.push(0.02, 0.2, 0.18); sfx.play('R09', { m: 'M2', gain: 0.72 * k, rate: 1.06, pan: panOf(it) }); break;
       case 'deck': o.a.push(-0.06, 0.16); o.a.push(0.7 * side * k, 0.3, 0.1); sfx.play('R14', { gain: 0.75 * k, rate: 1, pan: panOf(it) }); break;
       case 'mount': o.a.push(0.06 * k, 0.18); sfx.play('R07', { gain: 0.85 * k, rate: 0.85, pan: panOf(it) }); break;
-      case 'finishbox': o.a.push(-0.03 * side, 0.18); o.a.push(0.14 * side * k, 0.2, 0.11); sfx.play('R09', { gain: 0.75 * k, rate: 0.94, pan: panOf(it) }); sfx.play('R37', { gain: 0.35, rate: 1.04, pan: panOf(it) }); break;
-      case 'spool': o.a.push(0.13 * side * k, 0.22); sfx.play('R09', { gain: 0.62 * k, rate: 1.2, pan: panOf(it) }); break;
+      case 'finishbox': o.a.push(-0.03 * side, 0.18); o.a.push(0.14 * side * k, 0.2, 0.11); sfx.play('R09', { m: 'M2', gain: 0.75 * k, rate: 0.94, pan: panOf(it) }); sfx.play('R37', { gain: 0.35, rate: 1.04, pan: panOf(it) }); break;
+      case 'spool': o.a.push(0.13 * side * k, 0.22); sfx.play('R09', { m: 'M1', gain: 0.62 * k, rate: 1.2, pan: panOf(it) }); break;
       case 'rules': o.a.push(0.07 * side * k, 0.3); sfx.play('R13', { gain: 0.6 * k, rate: 1, pan: panOf(it) }); break;
     }
     return true;

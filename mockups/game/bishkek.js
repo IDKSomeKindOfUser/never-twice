@@ -552,7 +552,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
     },
     poke(name, x) {
       const k = Math.sign(x || 1);
-      if (name === 'clock') { W.rock.kick(k * 0.26); W.hop.kick(0.55); W.bellS.forEach((s, i) => s.kick(k * (i ? 4.6 : 5.4))); W.face.forEach((f, i) => { f.s.kick(k * (i ? 3.4 : 4.2)); f.m.kick(k * 0.7); f.h.kick(k * 0.35); }); sfx.play('R09', { gain: 0.85, rate: 0.95, pan: 0.25 }); sfx.play('R34', { gain: 0.7, rate: 1, pan: 0.25 }); return true; }
+      if (name === 'clock') { W.rock.kick(k * 0.26); W.hop.kick(0.55); W.bellS.forEach((s, i) => s.kick(k * (i ? 4.6 : 5.4))); W.face.forEach((f, i) => { f.s.kick(k * (i ? 3.4 : 4.2)); f.m.kick(k * 0.7); f.h.kick(k * 0.35); }); sfx.play('R09', { m: 'M3', gain: 0.85, rate: 0.95, pan: 0.25 }); sfx.play('R34', { gain: 0.7, rate: 1, pan: 0.25 }); return true; }
       if (name === 'yurt') { W.breathe.kick(0.62); W.doorHold = Math.min(3.2, (W.doorHold > 0 ? W.doorHold : 0) + 1.5); W.door.to(Math.min(1.12, W.door.goal > 0.1 ? W.door.goal + 0.07 : 1.0), 0.42); sfx.play('R07', { gain: 0.75, rate: 0.88, pan: -0.18 }); sfx.play('R10', { gain: 0.55, rate: 1, pan: -0.18 }); return true; }
       if (name.startsWith('mountain')) { const i = +name.slice(8); if (!W.mtnS[i]) return false; W.mtnS[i].kick(k * 0.3); W.cloud.bob.kick(0.25); sfx.play('R07', { gain: 0.8, rate: 0.84 + i * 0.04 }); sfx.play('R12', { gain: 0.4, rate: 1.05 }); return true; }
       if (name === 'cloud') { W.cloud.bob.kick(0.85); W.cloud.roll.kick(k * 0.4); sfx.play('R07', { gain: 0.4, rate: 1.2 }); return true; }

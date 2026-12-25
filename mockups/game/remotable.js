@@ -450,7 +450,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
     if (!api.active) { hero.look(0, 0, 0.6); return go([{ t: 1.25, p: b }], -1); }
     // Внутри мира: герой прижимает крышку 0–0.20 с, дверь закрывается 0.15–0.45, камера тем временем ныряет к стыку.
     events = [];
-    queue(0, () => { lidClose.to(0, 0.20); holdGlide.to(0, 0.15); sfx.play('R09', { gain: 0.55, rate: 1.1, delay: 0.2 }); }); // крышка касается основания через 0.2 с
+    queue(0, () => { lidClose.to(0, 0.20); holdGlide.to(0, 0.15); sfx.play('R09', { m: 'M2', gain: 0.55, rate: 1.1, delay: 0.2 }); }); // крышка касается основания через 0.2 с
     queue(0.15, () => { for (const d of doors) { if (d.targetOpen) { closeDoor(d.n, T); auto.door = -1; } } autoArmed = true; auto.nextAt = 1e12; });
     hero.look(0.18, -0.06, 0.55);
     return go(riseKeys(cam.p, boardHero().p, q, JOINT, b, SIDE), RISE * q);
@@ -584,11 +584,11 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   const poke = (name, x = rndState() - 0.5) => {
     if (!api.active || !name) return false; const n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
     if (kind === 'door') { const d = doors[n < 0 ? 0 : n % 3], at = T; if (d.targetOpen) { if (auto.door === d.n) { auto.door = -1; armAuto(at); } closeDoor(d.n, at); } else { if (!autoArmed && introClosed) { /* ждём своей очереди */ } openDoor(d.n, at, 'manual'); } return true; }
-    if (kind === 'boat') { const at = T; boat.sink.kick((0.126 / gainBoat)); boat.rollK.kick(k * (6 * PI / 180) / gainBoat); boat.pitchK.kick(-k * 0.018); sfx.play('R09', { gain: 0.72, rate: 0.92 }); sfx.play('R22', { gain: 0.55, rate: 0.95 }); queue(at + 0.10, () => { balance.z.kick(-k * (6 * PI / 180) / gainBoat * 0.72); balance.x.kick(0.02); hero.kick(0.8); sfx.play('R07', { gain: 0.45, rate: 1.0 }); }); return true; } // просадка 12%, крен 6°, герой балансирует через 100 мс
-    if (kind === 'laptop') { const kick = (14 * PI / 180) / gainLid * 1.13; lidKick.kick(kick); sfx.play('R09', { gain: 0.58, rate: 1.12 }); queue(T + 0.065, () => { holdGlide.to(1, 0.16); lidKick.kick(-kick * 0.3); sfx.play('R07', { gain: 0.42, rate: 1.08 }); }); queue(T + 0.66, () => { holdGlide.to(0, 0.3); }); return true; } // крышка на 14°, лапа придерживает через 65 мс
+    if (kind === 'boat') { const at = T; boat.sink.kick((0.126 / gainBoat)); boat.rollK.kick(k * (6 * PI / 180) / gainBoat); boat.pitchK.kick(-k * 0.018); sfx.play('R09', { m: 'M2', gain: 0.72, rate: 0.92 }); sfx.play('R22', { gain: 0.55, rate: 0.95 }); queue(at + 0.10, () => { balance.z.kick(-k * (6 * PI / 180) / gainBoat * 0.72); balance.x.kick(0.02); hero.kick(0.8); sfx.play('R07', { gain: 0.45, rate: 1.0 }); }); return true; } // просадка 12%, крен 6°, герой балансирует через 100 мс
+    if (kind === 'laptop') { const kick = (14 * PI / 180) / gainLid * 1.13; lidKick.kick(kick); sfx.play('R09', { m: 'M2', gain: 0.58, rate: 1.12 }); queue(T + 0.065, () => { holdGlide.to(1, 0.16); lidKick.kick(-kick * 0.3); sfx.play('R07', { gain: 0.42, rate: 1.08 }); }); queue(T + 0.66, () => { holdGlide.to(0, 0.3); }); return true; } // крышка на 14°, лапа придерживает через 65 мс
     if (kind === 'wave') { const i = n < 0 ? rows.length - 1 : n % rows.length, peak = 0.18 * rows[i].H; waveKick(i, peak, T); for (const j of [i - 1, i + 1]) if (j >= 0 && j < rows.length) waveKick(j, peak * 0.65, T + 0.115, 0.65); return true; } // подъём 18%, соседи через 115 мс с потерей 35%
     if (kind === 'hero') { hero.kick(2.6); setGaze('you', T); sfx.play('R07', { gain: 0.9, rate: 0.85 }); return true; }
-    if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { gain: 0.9 }); return true; }
+    if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { m: 'M5', gain: 0.9 }); return true; }
     if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); return true; }
     return false;
   };
