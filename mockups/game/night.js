@@ -23,7 +23,12 @@ const JAR_S = 1.3;
 const JAR = { x: 3.95, y: 0, z: 0.92, s: JAR_S };
 const LAMP = { x: 4.2, y: 0, z: -0.5 };
 const SQUINT = 0.3; // Насколько открыты глаза, пока героя клонит в сон.
-const GRIP = V(-1.15, 0.45, 1.16); // Мировая точка хвата фонарика в левой руке героя.
+const GRIP = V(-1.00, 0.57, 1.40); // Мировая точка хвата фонарика в левой руке героя (чуть вынесена от головы и одеяла).
+// Лапа лежит на рукояти сбоку: смещение в единицах фонарика (до его масштаба 0.75) и большой палец в единицах лапы.
+const HOLD = V(0.0, 0.02, -0.07), THUMB = V(-0.12, 0.06, 0.12);
+// Большой палец заходит на рукоять сбоку и обхватывает её, а не прячется за корпусом.
+const HOLD_Q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -0.75)
+  .multiply(new THREE.Quaternion().setFromUnitVectors(THUMB.clone().normalize(), V(-HOLD.x, 0, -HOLD.z).normalize()));
 const JAR_BUG = 0.36, BUG_SCALE = 0.94, JAR_BUG_L = JAR_BUG / JAR_S;
 const SCREEN_Z = 0.27;
 const BUG_X = 1.76, BUG_Y = 1.0, EDGE_X = 2.18, EDGE_Y = 1.38;
@@ -150,8 +155,9 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   }
 
   /* ---------- кровать с лоскутным одеялом, как на концепте ---------- */
+  let bed;
   {
-    const bed = group(root, BED.x, BED.y, BED.z), parts = new THREE.Group(); bed.scale.setScalar(BED.k);
+    bed = group(root, BED.x, BED.y, BED.z); const parts = new THREE.Group(); bed.scale.setScalar(BED.k);
     for (const s of [-1, 1]) for (const k of [-1, 1]) {
       const h = k > 0 ? 1.574 : 3.37, x = 2.081 * s, z = k > 0 ? 2.26 : -1.187;
       cyl(parts, walnut, x, h / 2, z, 0.135, h); ball(parts, oak, x, h, z, 0.209);
@@ -371,6 +377,61 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const paw = V(), TAP = 1.2; let tapT = 0;
   const ray = new THREE.Raycaster(), screenPlane = new THREE.Plane(), planeP = V(), planeN = V(), scrQ = new THREE.Quaternion(), jarQ = new THREE.Quaternion(), cJarQ = new THREE.Quaternion(), cTilt = new THREE.Quaternion(), cHover = V();
   const dir = V(), gripW = V(GRIP.x, GRIP.y, GRIP.z), screenCenter = V(), deckTarget = V();
+  // Фонарик и лапа не входят в героя, одеяло и кровать: запас по расстоянию до препятствий.
+  const SAFE = 0.045, TORCH_S = 0.75, PAW_R = 0.265;
+  const TORCH_BODY = [[-0.30, 0.125], [-0.13, 0.12], [0.03, 0.115], [0.19, 0.115], [0.35, 0.12], [0.47, 0.17], [0.55, 0.205], [0.62, 0.215]];
+  const HEAD_C = V(0, 0.7, 0), HEAD_R = V(0.965, 0.85, 0.915);
+  const headInv = new THREE.Matrix4(), headP = V(), clP = V(), clD = V(), clQ = new THREE.Quaternion();
+  const ct = V(), safeTarget = V(), anchorT = V(), pawWorld = V(), handQ = new THREE.Quaternion(), handQ2 = new THREE.Quaternion();
+  const bedTop = (z) => -0.62 + 0.56 * ss(z, 0.82, 0.98);
+  function sdHead(p) {
+    headP.copy(p).applyMatrix4(headInv);
+    const dx = (headP.x - HEAD_C.x) / HEAD_R.x, dy = (headP.y - HEAD_C.y) / HEAD_R.y, dz = (headP.z - HEAD_C.z) / HEAD_R.z;
+    return (Math.sqrt(dx * dx + dy * dy + dz * dz) - 1) * Math.min(HEAD_R.x, HEAD_R.y, HEAD_R.z);
+  }
+  function sdCyl(p) {
+    const rx = hero.root.position.x, ry = hero.root.position.y, rz = hero.root.position.z;
+    const rad = Math.hypot(p.x - rx, p.z - rz) - 0.685, dy = Math.max(ry - 0.055 - p.y, p.y - (ry + 0.87), 0);
+    return dy > 0 ? Math.hypot(Math.max(rad, 0), dy) : rad;
+  }
+  function sdBed(p) {
+    const x0 = -4.10, x1 = -0.79, z0 = -1.01, z1 = 2.07, top = bedTop(p.z);
+    const dx = Math.abs(p.x - (x0 + x1) * 0.5) - (x1 - x0) * 0.5, dz = Math.abs(p.z - (z0 + z1) * 0.5) - (z1 - z0) * 0.5;
+    const hd = Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) + Math.min(Math.max(dx, dz), 0), v = p.y - top;
+    return hd <= 0 ? v : v <= 0 ? hd : Math.hypot(hd, v);
+  }
+  // Минимальный зазор между корпусом фонарика/лапой и препятствиями для данной точки прицела.
+  function clearance(g, target) {
+    clD.copy(target).sub(g); const len = clD.length(); if (len < 1e-5) return -9; clD.divideScalar(len);
+    clQ.setFromUnitVectors(Y_AXIS, clD);
+    let mn = 1e9;
+    for (const [s, r] of TORCH_BODY) {
+      clP.copy(g).addScaledVector(clD, s);
+      mn = Math.min(mn, sdHead(clP) - r, sdCyl(clP) - r, sdBed(clP) - r);
+    }
+    clP.copy(HOLD).multiplyScalar(TORCH_S).applyQuaternion(clQ).add(g);
+    return Math.min(mn, sdHead(clP) - PAW_R, sdCyl(clP) - PAW_R, sdBed(clP) - PAW_R);
+  }
+  // Сдвигает саму точку прицела к ближайшему безопасному месту по пути от экрана, чтобы луч, дымка и корпус шли вместе.
+  function clampTarget(want, out) {
+    const g = grip.value;
+    headInv.copy(hero.head.matrixWorld).invert();
+    if (clearance(g, want) >= SAFE) return out.copy(want);
+    // Центр экрана всегда свободен; если герой качнулся вперёд, берём прежнюю безопасную цель или правый верх.
+    screen.localToWorld(anchorT.set(0, 0, SCREEN_Z));
+    if (clearance(g, anchorT) < SAFE) {
+      ct.copy(aim.value);
+      if (clearance(g, ct) >= SAFE) anchorT.copy(ct);
+      else {
+        anchorT.set(4.9, 4.9, want.z);
+        if (clearance(g, anchorT) < SAFE) anchorT.copy(ct);
+      }
+    }
+    // Ищем границу безопасной области вдоль луча от центра к курсору: цель плавно упирается в препятствие.
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 24; i++) { const m = (lo + hi) * 0.5; ct.lerpVectors(anchorT, want, m); if (clearance(g, ct) >= SAFE) lo = m; else hi = m; }
+    return out.lerpVectors(anchorT, want, lo);
+  }
   // Реакции.
   const lapRock = new Soft(0, 0.7, 0.26), lapJig = new Soft(0, 0.5, 0.3), jarRockX = new Soft(0, 0.6, 0.28), jarRockZ = new Soft(0, 0.6, 0.28);
   const tmpP = V(), tmpV = V(), tmpS = V(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpE = new THREE.Euler(), spinQ = new THREE.Quaternion(), deltaQ = new THREE.Quaternion();
@@ -404,16 +465,16 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     // Фонарик сначала светит в центр экрана, потом сам начинает бродить.
     aim.set(screen.localToWorld(tmpV.set(0.15, -0.05, SCREEN_Z)));
     grip.set(GRIP.clone()); handR.set(pawAt(0));
-    torch.rotation.set(0, 0, 0); torch.position.copy(GRIP); torch.updateMatrixWorld(true);
+    torch.rotation.set(0, 0, 0); torch.position.copy(GRIP); torch.updateMatrixWorld(true); hero.arms.left.hand.quaternion.copy(HOLD_Q);
   }
   function swap(inside) {
     if (inside === api.active) return; api.active = inside;
     if (inside) {
       savedP.copy(hero.root.position); root.add(hero.root); hero.root.position.set(HERO.x, HERO.y, HERO.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s);
-      hero.stand.visible = false; hero.body.position.y = 0; for (const [o] of heroCast) o.castShadow = false; hero.still(); hero.arms.grow.set(0); hero.look(0.28, 0.1, 0); hero.lids.set(SQUINT); hero.finish(); hero.update(0);
+      hero.stand.visible = false; hero.body.position.y = 0; hero.arms.left.reach = 1.12; for (const [o] of heroCast) o.castShadow = false; hero.still(); hero.arms.grow.set(0); hero.look(0.28, 0.1, 0); hero.lids.set(SQUINT); hero.finish(); hero.update(0);
       resetInside(); eventsFor(false); resetFlag = true;
     } else {
-      resetFlag = false; events = []; hero.arms.grow.set(0); hero.squash(0); hero.lids.set(1); hero.still();
+      resetFlag = false; events = []; hero.arms.grow.set(0); hero.arms.left.reach = 1; hero.arms.left.hand.quaternion.identity(); hero.squash(0); hero.lids.set(1); hero.still();
       (savedParent ?? stage.scene).add(hero.root); hero.root.position.copy(savedP); hero.root.quaternion.copy(savedQ); hero.root.scale.copy(savedS);
       hero.body.position.y = savedBodyY; hero.stand.visible = savedStand; for (const [o, c] of heroCast) o.castShadow = c; hero.look(0, 0, 0); hero.finish(); hero.update(0);
     }
@@ -625,7 +686,6 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     const c = sleepT % 8.4, k = ss(c, 1.6, 4.6) * (1 - ss(c, 5.7, 6.2)), jolt = ss(c, 5.7, 6.1) * (1 - ss(c, 6.6, 7.6));
     hero.lids.to(SQUINT - 0.17 * k + 0.25 * jolt, 0.35); hero.look(0.28 - 0.05 * k, 0.1 - 0.24 * k + 0.05 * jolt, 0.32);
   }
-  const softMin = (x, m) => m + 0.5 * (x - m + Math.sqrt((x - m) ** 2 + 0.2)); // Плавный нижний предел.
   function live(dt) {
     T += dt; clock += dt; if (bugT > 0) bugT = Math.max(0, bugT - dt); while (events.length && clock >= events[0][0]) events.shift()[1]();
     // Реакции на нажатия.
@@ -643,11 +703,11 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     const nb = stage.camera.aspect < 0.95, ab = autoBlend.update(dt), baseX = nb ? 0.24 : -0.08, baseY = nb ? 0.25 : -0.08, ampX = nb ? 0.34 : 0.23, ampY = nb ? 0.1 : 0.2;
     const ax = baseX + ampX * (Math.sin(autoT * 0.43) * 0.82 + Math.sin(autoT * 0.91 + 0.7) * 0.18), ay = baseY + ampY * (Math.sin(autoT * 0.31 + 1.1) * 0.82 + Math.sin(autoT * 0.73) * 0.18);
     const px = hasPtr ? lerp(ptrX, ax, ab) : lerp(baseX, ax, ab), py = hasPtr ? lerp(ptrY, ay, ab) : lerp(baseY, ay, ab);
-    targetFromNdc(px, py, ptrTarget); ptrTarget.x = lerp(ptrTarget.x, softMin(ptrTarget.x, GRIP.x + 0.6), ab); aim.to(ptrTarget, 0.34); const av = aim.update(dt);
+    targetFromNdc(px, py, ptrTarget); clampTarget(ptrTarget, safeTarget); aim.to(safeTarget, 0.34); const av = aim.update(dt);
     // Кисть с фонариком чуть подаётся за лучом, поэтому рука живая, но не отпускает рукоять.
     gripGoal.set(GRIP.x + (av.x - 0.3) * 0.035, GRIP.y + (av.y - 2.1) * 0.03, GRIP.z); grip.to(gripGoal, 0.8); grip.update(dt);
-    // Корпус фонарика не разворачивается к герою: левее кисти доворачивает только пятно света.
-    dir.copy(av); dir.x = softMin(dir.x, grip.value.x + 0.8); dir.sub(grip.value).normalize(); torch.quaternion.setFromUnitVectors(Y_AXIS, dir); torch.position.copy(grip.value);
+    // Фонарик всегда смотрит точно в цель: ось +Y, луч, дымка и пятно идут вместе.
+    dir.copy(av).sub(grip.value).normalize(); torch.quaternion.setFromUnitVectors(Y_AXIS, dir); torch.position.copy(grip.value);
     const reach = Math.max(0.6, av.distanceTo(grip.value) / 0.75 - 0.9); beam.scale.set(reach * 0.27, reach, reach * 0.27);
     torchLight.target.position.copy(av); torchLight.target.updateMatrixWorld();
     // Луч фонарика: тёплый свет и мягкое пятно на экране и столе.
@@ -666,9 +726,14 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     jar.updateMatrixWorld(true); deck.updateMatrixWorld(true);
     let tap = 0; if (tapT > 0) { const u = 1 - tapT / TAP; tap = ss(u, 0, 0.3) * (1 - ss(u, 0.62, 1)); tapT = Math.max(0, tapT - dt); }
     handR.to(pawAt(tap), 0.2); handR.update(dt);
-    hero.arms.left.aim(grip.value); hero.arms.right.aim(handR.value); hero.update(dt);
+    // Лапа держит рукоять сбоку и поворачивается вместе с фонариком, как кисть с предплечьем.
+    pawWorld.copy(HOLD).multiplyScalar(TORCH_S).applyQuaternion(torch.quaternion).add(torch.position);
+    hero.arms.left.aim(pawWorld); hero.arms.right.aim(handR.value); hero.update(dt);
     // Приседание и покачивание не сдвигают ладони с места: переставляем кисти точно в цель после hero.update.
-    if (hero.arms.grow.x >= 0.999) { hero.root.updateMatrixWorld(true); hero.arms.left.aim(grip.value).place(1); hero.arms.right.aim(handR.value).place(1); }
+    hero.root.updateMatrixWorld(true);
+    if (hero.arms.grow.x >= 0.999) { hero.arms.left.aim(pawWorld).place(1); hero.arms.right.aim(handR.value).place(1); }
+    hero.arms.left.group.getWorldQuaternion(handQ).invert();
+    hero.arms.left.hand.quaternion.copy(handQ).multiply(handQ2.copy(torch.quaternion).multiply(HOLD_Q));
   }
 
   const viewPack = (p, inside = api.active) => { for (let i = 0; i < 3; i++) { const d = inside ? SHIFT[i] : 0; view.at[i] = p[i] - d; view.to[i] = p[i + 3] - d; } view.fov = p[6]; return view; };
@@ -722,7 +787,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       return o;
     },
     debug: {
-      O: V(), shift: SHIFT, bugs, jar, jarLid, lamp, torch, screen, lid, base, deck, aim, targetFromNdc, final: finalView,
+      O: V(), shift: SHIFT, bugs, jar, jarLid, lamp, torch, screen, lid, base, deck, bed, aim, targetFromNdc, final: finalView,
       get veil() { return veil; }, veilMat, get caught() { return caught; }, stats: () => ({ calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles }),
       bugWorld(i) { bugs[i].group.getWorldPosition(tmpV); return tmpV.toArray(); },
       centers() { root.updateMatrixWorld(true); const o = { hero: hero.head.localToWorld(V(0, 0.72, 0)).toArray(), laptop: screen.localToWorld(V(0, 0, SCREEN_Z)).toArray(), jar: jar.getWorldPosition(V()).toArray(), lamp: lamp.localToWorld(V(0, 1.98, 0)).toArray(), bugs: bugs.map((b) => b.group.getWorldPosition(V()).toArray()) }; return o; },

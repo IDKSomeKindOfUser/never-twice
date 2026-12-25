@@ -117,7 +117,7 @@ function makeArm(side, mats, phone) {
   const group = new THREE.Group(), REACH = 1, OVER = 0.1; group.add(arm, fur, hand); group.visible = false;
   const a = uni.uA.value, b = uni.uB.value, e = uni.uC.value, rest = V(side * 0.86, 0.34, 0.3);
   return {
-    group, hand, rest, target: rest.clone(), sag: 0.16, want: 0,
+    group, hand, rest, target: rest.clone(), sag: 0.16, want: 0, reach: 1,
     /** Ставит кисть в точку мира. Вызывать каждый кадр после hero.update. */
     aim(world) { group.updateWorldMatrix(true, false); this.target.copy(world); group.worldToLocal(this.target); return this; },
     /** Пересчитывает кривую: k от 0 (руки нет) до 1. */
@@ -125,7 +125,8 @@ function makeArm(side, mats, phone) {
       group.visible = k > 0.002; if (!group.visible) return;
       e.lerpVectors(a, this.target, k);
       // Рука не тянется, как резина: дальше REACH она мягко упирается в предел. want — длина, которую просил мир.
-      const len = this.want = a.distanceTo(e); if (len > REACH) e.sub(a).multiplyScalar((REACH + OVER * (1 - Math.exp((REACH - len) / OVER))) / len).add(a);
+      const len = this.want = a.distanceTo(e), R = REACH * this.reach, O = OVER * this.reach;
+      if (len > R) e.sub(a).multiplyScalar((R + O * (1 - Math.exp((R - len) / O))) / len).add(a);
       b.addVectors(a, e).multiplyScalar(0.5); b.x += side * this.sag * k; b.y -= this.sag * 1.1 * k + 0.004; b.z += 0.002;
       uni.uR.value = 0.25 + 0.75 * Math.min(1, k); hand.position.copy(e); hand.scale.setScalar(Math.max(0.02, k));
     },

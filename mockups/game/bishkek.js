@@ -330,6 +330,8 @@ function buildGrass(art, spots) {
 /* ---------- мир ---------- */
 export function makeBishkek({ stage, phone = stage.phone, hero }) {
   const narrow = phone || stage.camera.aspect <= 0.9, AS = narrow ? 0.87 : 1, rnd = seeded(41);
+  const calmQ = matchMedia('(prefers-reduced-motion: reduce)');
+  const teaTS = narrow ? 0.806 : 1, teaTX = narrow ? 2.017 : 5.053, teaTZ = narrow ? 3.788 : 3.723;
   const qs = new URLSearchParams(location.search), hq = qs.get('hour'), hourFix = hq !== null && hq !== '' && Number.isFinite(+hq) ? clamp(+hq, 0, 23.999) : null;
   // Раскладка по кадру: справа на компьютере место занимает карточка, снизу на телефоне — тоже она.
   const view = (a) => {
@@ -423,6 +425,131 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
     hero.look(g[0], g[1], time);
   };
 
+  /* ----- чай: пиала в лапе, глоток к губам ----- */
+  const TEA_T = 4.1, BASE_Y = 0.19, CUP_H = 0.458, CUP_RIM = 0.413, TEA_Y = 0.385, TEA_R0 = 0.394, LIP_D = 0.065;
+  const CUP_S = teaTS * AS, R_PAW = 0.185 * heroS, CUP_RATIO = R_PAW / CUP_S, GRIP_EMBED = 0.025, GRIP_GY = CUP_RATIO + 0.005, GRIP_BOTTOM_GY = -0.20;
+  // Точка хвата на стенке пиалы: лапа касается её без зазора и чуть утопает в войлок.
+  const cupG = (y) => {
+    if (y < 0) return 0.21 + Math.sqrt(Math.max(0, (CUP_RATIO - GRIP_EMBED) ** 2 - y * y));
+    const p = [[0.223, 0.067], [0.35, 0.146], [0.409, 0.285], [0.438, 0.443]];
+    let r = 0.21;
+    for (let i = 1; i < p.length; i++) if (y <= p[i][1]) { r = p[i - 1][0] + (y - p[i - 1][1]) / (p[i][1] - p[i - 1][1]) * (p[i][0] - p[i - 1][0]); break; }
+    return r + CUP_RATIO - GRIP_EMBED;
+  };
+  const GRIP_G = cupG(GRIP_GY);
+  const BETA_D = Math.PI * 0.5, TILT_BASE = 0.30, TILT_SIP = 0.12, ROLL_HOLD = 0.35, REACH_ARC = narrow ? 0.1 : 0;
+  const MOUTH_Z = 0.85 * Math.sqrt(1 - ((0.77 - 0.7) / 0.78) ** 2) + 0.022;
+  const LEAN = narrow ? { rx: 0.07, rz: 0.21, bx: -0.154, bz: 0.028 } : { rx: 0, rz: 0, bx: 0, bz: 0 }, CARRY_ARC = narrow ? 0.14 : 0.08;
+  // Горизонтальная поверхность чая внутри наклонённой пиалы: радиус, высота и сдвиг к нижнему краю.
+  const TEA_FIT = [[0, 0.394, 0.385, 0], [0.05, 0.39, 0.382, 0.01], [0.10, 0.382, 0.375, 0.02], [0.15, 0.372, 0.368, 0.03], [0.20, 0.36, 0.355, 0.045], [0.25, 0.345, 0.345, 0.06], [0.30, 0.33, 0.338, 0.075], [0.35, 0.31, 0.332, 0.10], [0.40, 0.285, 0.33, 0.135], [0.45, 0.26, 0.327, 0.16], [0.50, 0.24, 0.325, 0.185], [0.55, 0.22, 0.325, 0.205], [0.65, 0.19, 0.325, 0.21]];
+  const teaFit = (tilt) => {
+    for (let i = 1; i < TEA_FIT.length; i++) if (tilt <= TEA_FIT[i][0]) {
+      const a = TEA_FIT[i - 1], b = TEA_FIT[i], k = (tilt - a[0]) / (b[0] - a[0]);
+      return [0, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k];
+    }
+    return TEA_FIT.at(-1);
+  };
+  let cup = null, teaSurf = null;
+  const AXIS_X = V(1, 0, 0), AXIS_Y = V(0, 1, 0);
+  const Q = { rest: new THREE.Quaternion(), yaw: new THREE.Quaternion(), tilt: new THREE.Quaternion(), drink: new THREE.Quaternion(), cup: new THREE.Quaternion(), inv: new THREE.Quaternion(), head: new THREE.Quaternion() };
+  const TV = { mouth: V(), normal: V(), bd: V(), cp: V(), grip: V(), target: V(), aim: V(), paw: V(), up: V() };
+  const sT = {
+    active: false, t: 0, phase: 'idle', w: 0, held: false, tilt: 0, lean: 0, corr: 0, handlesRight: false,
+    timer: 8, gap: 8, lastGap: 8, beta0: 0, yawBowl: 0, pitchBowl: -0.4, lookDone: false, setDone: false, blinked: false,
+    grip0: V(), gripG: GRIP_G, gripGY: GRIP_GY,
+  };
+  function updateTeaSurface(cupQ) {
+    Q.inv.copy(cupQ).invert();
+    TV.up.set(0, 1, 0).applyQuaternion(Q.inv);
+    const tilt = Math.acos(clamp(TV.up.y, -1, 1)), hl = Math.hypot(TV.up.x, TV.up.z), fit = teaFit(tilt);
+    teaSurf.position.set(hl > 1e-6 ? -TV.up.x / hl * fit[3] : 0, fit[2], hl > 1e-6 ? -TV.up.z / hl * fit[3] : 0);
+    teaSurf.quaternion.copy(Q.inv);
+    teaSurf.scale.set(fit[1] / TEA_R0, 1, fit[1] / TEA_R0);
+  }
+  function resetTea() {
+    sT.active = false; sT.t = 0; sT.phase = 'idle'; sT.w = 0; sT.held = false; sT.tilt = 0; sT.lean = 0; sT.corr = 0; sT.handlesRight = false; sT.gripG = GRIP_G; sT.gripGY = GRIP_GY;
+    hero.body.position.set(0, BASE_Y, 0); hero.body.rotation.set(0, 0, 0); hero.arms.right.sag = 0.16;
+    if (cup) { cup.position.copy(cup.userData.rest); cup.quaternion.identity(); teaSurf.position.set(0, TEA_Y, 0); teaSurf.quaternion.identity(); teaSurf.scale.set(1, 1, 1); }
+  }
+  function startTea() {
+    if (!cup || calmQ.matches || !world?.active || world.mode !== 'in' || sT.active) return false;
+    sT.active = true; sT.t = 0; sT.phase = 'notice'; sT.w = 0; sT.held = false; sT.lean = 0; sT.corr = 0; sT.handlesRight = true;
+    sT.lookDone = false; sT.setDone = false; sT.blinked = false; sT.gripG = GRIP_G; sT.gripGY = GRIP_GY;
+    sT.lastGap = sT.gap; sT.gap = 25 + 20 * rnd(); sT.timer = sT.gap;
+    hero.body.position.set(0, BASE_Y, 0); hero.body.rotation.set(0, 0, 0);
+    cup.position.copy(cup.userData.rest); cup.quaternion.copy(Q.rest); updateTeaSurface(Q.rest);
+    hero.look(sT.yawBowl, sT.pitchBowl, 0.5);
+    return true;
+  }
+  function stepTea(dt, mode) {
+    if (!cup) return;
+    if (calmQ.matches) { if (sT.active) resetTea(); return; }
+    if (mode !== 'in' || !world?.active) { if (sT.active) resetTea(); return; }
+    if (sT.active) { sT.timer -= dt; if (sT.timer <= 0) sT.timer = sT.gap; }
+    else {
+      sT.timer -= dt;
+      if (sT.timer <= 0) startTea();
+      if (!sT.active) return;
+    }
+    sT.t = Math.min(TEA_T, sT.t + dt);
+    const t = sT.t;
+    sT.phase = t < 0.30 ? 'notice' : t < 1.20 ? 'reach' : t < 2.00 ? 'lift' : t < 2.85 ? 'sip' : t < 3.55 ? 'return' : t < 4.02 ? 'release' : 'settle';
+    if (!sT.lookDone && t >= 1.18) { sT.lookDone = true; hero.look(0, 0, 0.55); }
+    if (!sT.setDone && t >= 2.95) { sT.setDone = true; hero.look(sT.yawBowl * 0.85, sT.pitchBowl * 0.8, 0.55); }
+    const sip1 = ss(t, 2.04, 2.18) * (1 - ss(t, 2.24, 2.40)), sip2 = ss(t, 2.44, 2.56) * (1 - ss(t, 2.62, 2.78));
+    const sipPulse = clamp(sip1 + sip2, 0, 1);
+    if (!sT.blinked && t >= 2.12) { sT.blinked = true; hero.blink(); }
+
+    const upL = ss(t, 0.30, 1.20), outL = ss(t, 1.25, 2.00), downL = ss(t, 3.05, 3.42), relL = 1 - ss(t, 3.55, 3.98);
+    const lean = t <= 0.30 || t >= 3.98 ? 0 : upL * (1 - outL) + downL * relL;
+    sT.lean = lean;
+    hero.body.position.set(LEAN.bx * lean, BASE_Y, LEAN.bz * lean);
+    hero.body.rotation.set(LEAN.rx * lean, 0, LEAN.rz * lean);
+    const rollK = ss(t, 1.45, 2.00) * (1 - ss(t, 2.80, 3.15));
+    hero.head.rotation.z += ROLL_HOLD * rollK + 0.02 * sipPulse;
+    hero.head.rotation.x -= 0.045 * sipPulse * rollK;
+    hero.head.updateWorldMatrix(true, false);
+
+    const w = ss(t, 1.20, 2.00) * (1 - ss(t, 2.85, 3.55));
+    sT.w = w; sT.held = t >= 1.20 && t <= 3.55;
+    Q.rest.setFromAxisAngle(AXIS_Y, sT.beta0);
+    if (w > 0) {
+      TV.mouth.set(0, 0.77, MOUTH_Z); hero.head.localToWorld(TV.mouth); W.root.worldToLocal(TV.mouth);
+      hero.head.getWorldQuaternion(Q.head);
+      TV.normal.set(0, 0, 1).applyQuaternion(Q.head).normalize();
+      const tilt = TILT_BASE + TILT_SIP * sipPulse, c = Math.cos(tilt), s = Math.sin(tilt), py = (CUP_H * c - CUP_RIM * s) * CUP_S, pz = (-CUP_H * s - CUP_RIM * c) * CUP_S;
+      Q.yaw.setFromAxisAngle(AXIS_Y, BETA_D); Q.tilt.setFromAxisAngle(AXIS_X, -tilt); Q.drink.copy(Q.tilt).multiply(Q.yaw);
+      TV.bd.set(TV.mouth.x + TV.normal.x * LIP_D, TV.mouth.y + TV.normal.y * LIP_D - py, TV.mouth.z + TV.normal.z * LIP_D - pz);
+      Q.cup.copy(Q.rest).slerp(Q.drink, w); TV.cp.copy(W.teaRest).lerp(TV.bd, w); TV.cp.z += CARRY_ARC * Math.sin(pi * w);
+    } else { Q.cup.copy(Q.rest); TV.cp.copy(W.teaRest); }
+    Q.inv.copy(Q.cup).invert(); TV.up.set(0, 1, 0).applyQuaternion(Q.inv);
+    sT.tilt = Math.acos(clamp(TV.up.y, -1, 1));
+    const gw = ss(t, 1.50, 2.00) * (1 - ss(t, 3.12, 3.36)); // лапа скользит под донышко, только когда пиала уже над столом
+    sT.gripGY = GRIP_GY + (GRIP_BOTTOM_GY - GRIP_GY) * gw; sT.gripG = cupG(sT.gripGY);
+    TV.grip.set(sT.gripG * CUP_S, sT.gripGY * CUP_S, 0).applyQuaternion(Q.cup);
+    TV.target.copy(TV.cp).add(TV.grip); // идеальная точка хвата
+    if (t < 1.20) { const q = ss(t, 0.30, 1.20); TV.target.copy(W.handR).lerp(sT.grip0, q); TV.target.y += REACH_ARC * Math.sin(pi * q); }
+    else if (t > 3.55) { const q = ss(t, 3.55, 4.02); TV.target.copy(sT.grip0).lerp(W.handR, q); TV.target.y += REACH_ARC * Math.sin(pi * q); }
+    // Провисание руки: у стола выпрямляем, чтобы не задеть столешницу, а у лица опускаем — локоть уходит под подбородок.
+    const sagLift = narrow ? ss(t, 1.20, 1.70) * (1 - ss(t, 2.85, 3.22)) : ss(t, 1.45, 1.95) * (1 - ss(t, 2.85, 3.22));
+    hero.arms.right.sag = narrow ? 0.16 - 0.08 * ss(t, 0.30, 0.75) + 0.26 * sagLift + 0.08 * ss(t, 3.55, 3.98) : 0.16 + 0.10 * sagLift;
+    TV.aim.copy(TV.target); W.root.localToWorld(TV.aim); hero.arms.right.aim(TV.aim); hero.arms.right.place(hero.arms.grow.x);
+    sT.corr = 0;
+    if (w > 0) {
+      hero.arms.right.hand.getWorldPosition(TV.paw); W.root.worldToLocal(TV.paw);
+      TV.paw.sub(TV.target); TV.cp.add(TV.paw); sT.corr = TV.paw.length(); // если лапа чуть не дотянулась, пиала едет за лапой
+    }
+    cup.position.copy(TV.cp).multiplyScalar(1 / AS); cup.quaternion.copy(Q.cup); updateTeaSurface(Q.cup);
+    if (t >= TEA_T) { resetTea(); lookAtGaze(0.7); W.gazeT = 2.8 + 2.2 * rnd(); }
+  }
+  const tea = {
+    get active() { return sT.active; }, get phase() { return sT.phase; }, get t() { return sT.t; }, get held() { return sT.held; },
+    get w() { return sT.w; }, get tilt() { return sT.tilt; }, get lean() { return sT.lean; }, get correction() { return sT.corr; },
+    get timer() { return sT.timer; }, get gap() { return sT.gap; }, get lastGap() { return sT.lastGap; }, get yawBowl() { return sT.yawBowl; }, get pitchBowl() { return sT.pitchBowl; }, get beta0() { return sT.beta0; },
+    get grip() { return { g: sT.gripG, gy: sT.gripGY, cupScale: CUP_S, unit: 'cup-local, unscaled' }; }, duration: TEA_T,
+    start: startTea, reset: resetTea,
+  };
+
   const hooks = {
     build({ scene, root }) {
       const art = W.art = new THREE.Group(); art.name = 'art'; art.scale.setScalar(AS); root.add(art); W.root = root;
@@ -442,15 +569,24 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       lcyl(tea, walnut, 0, 0.608, 0, 1.471, 0.198);
       lcyl(tea, oak, 0, 0.747, 0, 1.514, 0.149);
       lring(tea, brass, 0, 0.611, 0, 1.473, 0.021, true);
-      llathe(tea, glaze, 0.709, 0.821, 0.053, [[0, 0], [0.21, 0], [0.223, 0.067], [0.35, 0.146], [0.409, 0.285], [0.438, 0.443], [0.413, 0.458], [0.343, 0.233], [0, 0.191]]);
-      lring(tea, ivory, 0.709, 1.269, 0.053, 0.433, 0.023, true);
-      lring(tea, gold, 0.709, 1.162, 0.053, 0.426, 0.017, true);
-      lcyl(tea, teaMat, 0.709, 1.206, 0.053, 0.394, 0.018);
       lcyl(tea, ivory, -0.551, 0.871, 0.097, 0.647, 0.098);
       lball(tea, crust, -0.551, 0.987, 0.097, 0.578, 0.095, 0.578);
       lring(tea, crust, -0.551, 1.055, 0.097, 0.428, 0.145, true);
       for (let i = 0; i < 25; i++) { const a = i * 2 * pi / 25; lowball(tea, ivory, -0.551 + 0.42 * Math.cos(a), 1.197, 0.097 + 0.42 * Math.sin(a), 0.019, 0.013, 0.038, 6).rotation.y = a; }
       mergeInto(stat);
+      // Пиала — отдельный узел: её можно поднять к губам, а столик и баранки остаются на месте.
+      cup = group(stat, teaTX + 0.709 * teaTS, 0.821 * teaTS, teaTZ + 0.053 * teaTS);
+      cup.name = 'teaBowl'; cup.scale.setScalar(teaTS); cup.userData.rest = cup.position.clone();
+      const cupBody = group(cup);
+      llathe(cupBody, glaze, 0, 0, 0, [[0, 0], [0.21, 0], [0.223, 0.067], [0.35, 0.146], [0.409, 0.285], [0.438, 0.443], [0.413, 0.458], [0.343, 0.233], [0, 0.191]]);
+      lring(cupBody, ivory, 0, 0.448, 0, 0.433, 0.023, true);
+      lring(cupBody, gold, 0, 0.341, 0, 0.426, 0.017, true);
+      mergeInto(cupBody);
+      teaSurf = group(cup, 0, TEA_Y, 0); teaSurf.name = 'teaSurface';
+      const teaMesh = lcyl(teaSurf, teaMat, 0, 0, 0, TEA_R0, 0.018), tc = teaMat.color, ta = new Float32Array(teaMesh.geometry.attributes.position.count * 3);
+      for (let i = 0; i < ta.length; i += 3) { ta[i] = tc.r; ta[i + 1] = tc.g; ta[i + 2] = tc.b; }
+      teaMesh.geometry.setAttribute('color', new THREE.BufferAttribute(ta, 3)); teaMesh.material = bucket('plain', teaMat);
+      W.cup = cup; W.stat = stat; W.teaSurf = teaSurf; W.teaRest = V(cup.position.x, cup.position.y, cup.position.z).multiplyScalar(AS); W.teaCupScale = teaTS * AS;
       W.clock = buildClock(art, narrow);
       W.kalpak = makeKalpak({ phone }); hero.head.add(W.kalpak.group); // фигурка одна на все миры: калпак виден только здесь
       W.smoke = buildSmoke(art, W.yurt, narrow);
@@ -479,12 +615,17 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       W.face = W.clock.faces.map((f, i) => ({ h: new Soft(0, 0.7, 1), m: new Soft(0, 0.7, 1), s: new Soft(0, 0.38, 0.55), i }));
       W.handR = V(...(narrow ? [4.5, 0.52, 3.07] : [6.27, 1.09, 3.33])).multiplyScalar(AS);
       W.handL = V(1.02, 1.41, 0.42).multiplyScalar(heroS).add(V(...heroPos)); // машет рядом с головой, на длину руки
+      W.tea = tea;
+      sT.beta0 = Math.atan2(-(W.handR.z - W.teaRest.z), W.handR.x - W.teaRest.x);
+      Q.rest.setFromAxisAngle(AXIS_Y, sT.beta0); sT.grip0.set(GRIP_G * CUP_S, GRIP_GY * CUP_S, 0).applyQuaternion(Q.rest).add(W.teaRest);
+      { const dx = W.teaRest.x - heroPos[0], dz = W.teaRest.z - heroPos[2]; sT.yawBowl = clamp(Math.atan2(dx, dz) * 0.62, -0.72, 0.72); sT.pitchBowl = clamp(Math.atan2(W.teaRest.y + 0.15 * CUP_S - heroS * 1.39, Math.hypot(dx, dz)), -0.30, -0.12); }
       W.gaze = 'you'; W.gazeT = 1.4; W.gustT = 1.8; W.runT = 0; W.sampled = false; W.errB = 0; W.errL = 0; W.syncT = 0.5;
       batchSews(art, [W.smoke.inst]);
       clockPose(true); updateLight();
     },
     swapped(inside) {
       W.kalpak.wear(inside);
+      resetTea(); sT.gap = 8; sT.lastGap = 8; sT.timer = 8;
       if (inside) { startClockRun(); W.yurt.node.scale.setScalar(W.yurt.ys); W.door.set(0); W.doorHold = 0; W.gaze = 'you'; W.gazeT = 1.4; if (world?.mode === 'enter') sfx.play('R35', { gain: 0.8 }); }
     },
     ambient: () => [sfx.loop('R26', { gain: 0.2 })],
@@ -531,8 +672,10 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       // Тело часов и колокольчики.
       W.clock.node.rotation.z = W.rock.update(dt); W.clock.node.position.y = Math.max(0, W.hop.update(dt));
       W.clock.bells.forEach((b, i) => { b.pivot.rotation.z = W.bellS[i].update(dt) + 0.025 * Math.sin(T * 0.7 + i); });
+      // Редкий глоток чая: пиала едет в лапе к губам и возвращается на стол.
+      stepTea(dt, mode);
       // Герой смотрит то на часы, то на горы, то на зрителя.
-      if (mode !== 'exit' && (W.gazeT -= dt) <= 0) {
+      if (!sT.active && mode !== 'exit' && (W.gazeT -= dt) <= 0) {
         const r = rnd();
         W.gaze = W.gaze === 'you' ? (r < 0.55 ? 'clock' : 'mountains') : W.gaze === 'clock' ? (r < 0.6 ? 'mountains' : 'you') : (r < 0.55 ? 'you' : 'clock');
         W.gazeT = 2.6 + 2.2 * rnd();
@@ -541,10 +684,11 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       // Руки: правая держит заварник (на телефоне лежит на животе), левая машет у часов.
       {
         const o = W.root.position;
-        hero.arms.right.aim(W.tmp.copy(W.handR).add(o));
+        if (!sT.handlesRight) hero.arms.right.aim(W.tmp.copy(W.handR).add(o));
         const wv = 1 + 1.35 * W.wave.x;
         W.tmp2.set(W.handL.x + 0.085 * Math.sin(T * 2.05) * wv + 0.035 * Math.sin(T * 3.3 + 0.8) - 0.05, W.handL.y + 0.05 * Math.sin(T * 2.35 + 0.6) * wv, W.handL.z + 0.04 * Math.sin(T * 1.7) * Math.max(0.6, wv)).add(o);
         hero.arms.left.aim(W.tmp2);
+        const g = hero.arms.grow.x; hero.arms.right.place(g); hero.arms.left.place(g);
       }
     },
     layout() {
@@ -576,7 +720,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       test('hero', W.kalpak.group.localToWorld(W.tmp.set(0, 1.05, 0)), 0.62 * heroS); // калпак — часть фигурки
       test('cloud', W.tmp.set(o.x + cp.x * AS, o.y + cp.y * AS, o.z + cp.z * AS), 1.15 * (narrow ? 0.8 : 1) * AS);
     },
-    finish() { W.kalpak.finish(); sampleTime(true); endClockRun(); for (const f of W.face) { const [hT, mT, sT] = faceTargets(f); f.h.set(hT); f.m.set(mT); f.s.set(sT); } },
+    finish() { resetTea(); W.kalpak.finish(); sampleTime(true); endClockRun(); for (const f of W.face) { const [hT, mT, sT] = faceTargets(f); f.h.set(hT); f.m.set(mT); f.s.set(sT); } },
     probes() {
       const out = {};
       const tip = (obj, x, y, z, name) => { obj.updateWorldMatrix(true, false); W.tmp.set(x, y, z); obj.localToWorld(W.tmp); if (name) out[name] = W.tmp.toArray(); };
@@ -599,7 +743,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
     hooks,
   });
   api = world; world.layout();
-  world.debug.bishkek = { clock: W.clock, yurt: W.yurt, mountains: W.mountains, cloud: W.cloud, lights: W.lights, view, AS, W };
+  world.debug.bishkek = { clock: W.clock, yurt: W.yurt, mountains: W.mountains, cloud: W.cloud, lights: W.lights, view, AS, tea, W };
   // Текстуры общего острова грузятся своей очередью: ждём их вместе с набором.
   const preload = [feltCol, feltNor, woodCol, woodNor].map((u) => new Promise((r) => new THREE.ImageLoader().load(u, () => r(true), undefined, () => r(false))));
   world.ready = Promise.all([world.ready, ...preload]);
