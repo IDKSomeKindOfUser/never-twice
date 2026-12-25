@@ -170,8 +170,8 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     return best;
   };
   // Горы у левого края острова Chore сдвинуты при загрузке: их подошвы целиком вне овала Chore с зазором 0.4,
-  // не задевают часы, ёлку, клетки дорожки и край поля и остаются на зелёном сукне.
-  const MOUNT_SPOT = { mount0: [-11, -8.35], mount1: [-9.55, -10.4] };
+  // не задевают часы, ёлку, клетки дорожки и край поля и остаются на зелёном сукне. Будильник сдвинут левее, чтобы горы его не заслоняли.
+  const MOUNT_SPOT = { mount0: [-11, -8.35], mount1: [-9.55, -10.4], clock: [-13.3, -10.55] };
   for (const [name, v] of Object.entries(head.props)) {
     const spot = MOUNT_SPOT[name]; if (spot) { v.pos[0] = spot[0]; v.pos[2] = spot[1]; }
     const holder = new THREE.Group(), lift = new THREE.Group(), body = new THREE.Group();
