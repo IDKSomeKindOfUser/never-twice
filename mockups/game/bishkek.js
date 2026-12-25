@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeWorld } from './world.js';
+import { sfx } from './sound.js';
 import { makeKalpak } from './kalpak.js';
 import { Soft, seeded } from './hero.js';
 import { Spring, clamp, ss } from './motion.js';
@@ -482,11 +483,12 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
     },
     swapped(inside) {
       W.kalpak.wear(inside);
-      if (inside) { startClockRun(); W.yurt.node.scale.setScalar(W.yurt.ys); W.door.set(0); W.doorHold = 0; W.gaze = 'you'; W.gazeT = 1.4; }
+      if (inside) { startClockRun(); W.yurt.node.scale.setScalar(W.yurt.ys); W.door.set(0); W.doorHold = 0; W.gaze = 'you'; W.gazeT = 1.4; if (world?.mode === 'enter') sfx.play('R35', { gain: 0.8 }); }
     },
+    ambient: () => [sfx.loop('R26', { gain: 0.2 })],
     intro(k) {
       const m = k < 1 ? 0.85 : 1;
-      return [[0.1, () => { W.gaze = 'you'; W.gazeT = 1.5; }], [0.25, () => hero.arms.show(0.62 * m)], [1.5 * m, () => { if (W.runT > 0) endClockRun(); }]];
+      return [[0.1, () => { W.gaze = 'you'; W.gazeT = 1.5; }], [0.25, () => { hero.arms.show(0.62 * m); sfx.play('R12', { gain: 0.4, rate: 1.05 }); }], [1.5 * m, () => { if (W.runT > 0) endClockRun(); }]];
     },
     live(dt, T, mode) {
       W.kalpak.update(dt, hero.head);
@@ -494,7 +496,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       updateLight();
       // Юрта: дыхание войлока и дверь.
       const b = W.breathe.update(dt); W.yurt.node.scale.set(W.yurt.ys * (1 + b * 0.045), W.yurt.ys * (1 - b * 0.035), W.yurt.ys * (1 + b * 0.045));
-      if (W.doorHold > 0) { W.doorHold -= dt; if (W.doorHold <= 0 && W.door.goal > 0) W.door.to(0, 0.95); }
+      if (W.doorHold > 0) { W.doorHold -= dt; if (W.doorHold <= 0 && W.door.goal > 0) { W.door.to(0, 0.95); sfx.play('R10', { gain: 0.4, rate: 0.95, pan: -0.18 }); } }
       const da = W.door.update(dt); W.yurt.leaves[0].rotation.y = -da; W.yurt.leaves[1].rotation.y = da;
       // Горы отзываются на нажатие.
       W.mountains.forEach((m, i) => { m.node.rotation.x = W.mtnS[i].update(dt) * 0.055; });
@@ -517,6 +519,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
         for (const t of W.grass) t.sp.kick((0.5 + rnd()) * 1.6 * (rnd() < 0.5 ? -1 : 1));
         for (const r of W.ribbonS) r.kick((0.6 + rnd()) * 2.2 * (rnd() < 0.5 ? -1 : 1));
         W.cloud.roll.kick((rnd() - 0.5) * 0.12);
+        sfx.play('R27', { gain: 0.4 + 0.35 * gust, rate: 0.92 + 0.16 * gust, pan: 0.22 * Math.sin(T * 0.73) });
       }
       for (const t of W.grass) { t.node.rotation.z = 0.15 * Math.sin(T * 0.85 + t.ph) * gust + 0.06 * Math.sin(T * 1.9 + t.ph * 2) + t.sp.update(dt) * 0.2; t.node.rotation.x = 0.05 * Math.sin(T * 0.7 + t.ph * 1.3) * gust; }
       W.clock.ribbons.forEach((r, i) => { r.pivot.rotation.z = 0.2 * Math.sin(T * 1.05 + r.ph) * gust + W.ribbonS[i].update(dt) * 0.26; r.pivot.rotation.x = 0.12 * Math.sin(T * 0.8 + r.ph * 1.4) * gust; });
@@ -549,10 +552,10 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
     },
     poke(name, x) {
       const k = Math.sign(x || 1);
-      if (name === 'clock') { W.rock.kick(k * 0.26); W.hop.kick(0.55); W.bellS.forEach((s, i) => s.kick(k * (i ? 4.6 : 5.4))); W.face.forEach((f, i) => { f.s.kick(k * (i ? 3.4 : 4.2)); f.m.kick(k * 0.7); f.h.kick(k * 0.35); }); return true; }
-      if (name === 'yurt') { W.breathe.kick(0.62); W.doorHold = Math.min(3.2, (W.doorHold > 0 ? W.doorHold : 0) + 1.5); W.door.to(Math.min(1.12, W.door.goal > 0.1 ? W.door.goal + 0.07 : 1.0), 0.42); return true; }
-      if (name.startsWith('mountain')) { const i = +name.slice(8); if (!W.mtnS[i]) return false; W.mtnS[i].kick(k * 0.3); W.cloud.bob.kick(0.25); return true; }
-      if (name === 'cloud') { W.cloud.bob.kick(0.85); W.cloud.roll.kick(k * 0.4); return true; }
+      if (name === 'clock') { W.rock.kick(k * 0.26); W.hop.kick(0.55); W.bellS.forEach((s, i) => s.kick(k * (i ? 4.6 : 5.4))); W.face.forEach((f, i) => { f.s.kick(k * (i ? 3.4 : 4.2)); f.m.kick(k * 0.7); f.h.kick(k * 0.35); }); sfx.play('R09', { gain: 0.85, rate: 0.95, pan: 0.25 }); sfx.play('R34', { gain: 0.7, rate: 1, pan: 0.25 }); return true; }
+      if (name === 'yurt') { W.breathe.kick(0.62); W.doorHold = Math.min(3.2, (W.doorHold > 0 ? W.doorHold : 0) + 1.5); W.door.to(Math.min(1.12, W.door.goal > 0.1 ? W.door.goal + 0.07 : 1.0), 0.42); sfx.play('R07', { gain: 0.75, rate: 0.88, pan: -0.18 }); sfx.play('R10', { gain: 0.55, rate: 1, pan: -0.18 }); return true; }
+      if (name.startsWith('mountain')) { const i = +name.slice(8); if (!W.mtnS[i]) return false; W.mtnS[i].kick(k * 0.3); W.cloud.bob.kick(0.25); sfx.play('R07', { gain: 0.8, rate: 0.84 + i * 0.04 }); sfx.play('R12', { gain: 0.4, rate: 1.05 }); return true; }
+      if (name === 'cloud') { W.cloud.bob.kick(0.85); W.cloud.roll.kick(k * 0.4); sfx.play('R07', { gain: 0.4, rate: 1.2 }); return true; }
       if (name === 'hero') { W.gaze = 'you'; W.gazeT = 2.2; lookAtGaze(0.7); return true; }
       return false;
     },
@@ -606,6 +609,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       if (!world.active) return false;
       W.waveClicks = Math.min(4, W.waveClicks + 1); W.wave.to(1 + 0.35 * (W.waveClicks - 1), 1.6); W.waveHold = 0.5;
       W.gaze = 'you'; W.gazeT = 2.4; lookAtGaze(0.75); hero.look(0, 0.04, 0.75); hero.blink(); W.kalpak.hop();
+      sfx.play('R07', { gain: 0.9, rate: 0.85 }); sfx.play('R12', { gain: 0.4, rate: 1.1 });
       return true;
     }
     return poke0(name, x);

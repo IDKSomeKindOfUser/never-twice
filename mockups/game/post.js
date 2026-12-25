@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss, minJerk } from './motion.js';
 import { makeWorld } from './world.js';
+import { sfx } from './sound.js';
 import { lang, t } from './lang.js';
 import { ruFelt } from './ru-title.js';
 import {
@@ -308,6 +309,8 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       if (S.pendingIntro) { for (const [t, f] of S.pendingIntro) at(S.T + t, f); S.pendingIntro = null; }
     },
 
+    ambient: () => [sfx.loop('R26', { gain: 0.18, rate: 0.94 })],
+
     intro() {
       if (world && world.active) { // вернулись посреди выхода: продолжаем с текущего места
         S.leaving = false; S.idle = true; clearEv();
@@ -427,11 +430,17 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     }
   }
   function bounce(h = 0.12, up = 0.46, down = 0.7) {
-    S.hop.to(h, up).then((ok) => { if (ok && S.hop.goal > 0.001) S.hop.to(0, down); });
+    S.hop.to(h, up).then((ok) => {
+      if (ok && S.hop.goal > 0.001) S.hop.to(0, down).then((land) => {
+        if (land) sfx.play('R17', { gain: clamp(0.32 + h * 2.2, 0.4, 0.85), rate: clamp(1.2 - h * 0.9, 0.9, 1.18) });
+      });
+    });
   }
   function emailOut() {
     const base = Math.max(0, S.out.x, S.out.v * 0.1);
     const goal = Math.min(1.05, base + 0.58);
+    sfx.play('R13', { gain: clamp(0.36 + (goal - base) * 0.72, 0.35, 0.8), rate: 0.96 });
+    sfx.play('R07', { gain: 0.45, rate: 1.06 });
     S.out.to(goal, 0.56).then((ok) => { if (ok && S.out.goal > 0.01) S.out.to(0, 0.95); });
     bounce(0.14, 0.3, 0.42); // шаг вперёд вместе с письмом
   }
@@ -441,10 +450,14 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     const drop = (i, t) => {
       const it = items[i];
       list.push([t, () => { it.drop.to(0, 0.6); }]);
-      list.push([t + 0.42, () => { kickSag(it, 1.5); it.clipS.kick(5.5); it.swing.kick(0.85); it.tilt.kick(0.5); }]);
+      list.push([t + 0.42, () => {
+        kickSag(it, 1.5); it.clipS.kick(5.5); it.swing.kick(0.85); it.tilt.kick(0.5);
+        sfx.play('R14', { gain: 0.78, rate: it.name === 'resume' ? 1.14 : 0.96 });
+        sfx.play('R10', { gain: 0.35, rate: 1.18 });
+      }]);
     };
     drop(0, 0.12); drop(1, 0.42); drop(2, 0.72);
-    list.push([0.32, () => S.flag.to(0, 0.8)]);
+    list.push([0.32, () => { S.flag.to(0, 0.8); sfx.play('R34', { gain: 0.46, rate: 1.12, pan: -0.25 }); }]);
     list.push([0.7, () => { hero.kick(0.7); }]); // присел перед подъёмом: у письма есть вес
     list.push([0.84, () => { S.lift.to(1, 0.86); }]);
     list.push([0.9, () => { if (!S.act) hero.look(0.05, 0.1, 0.62); }]); // голова поднимается вместе с письмом
@@ -458,15 +471,18 @@ export function makePost({ stage, phone = stage.phone, hero }) {
 
   /* ---------- нажатия ---------- */
   function pokeItem(i, x) {
-    const it = items[i], k = Math.sign(x || 1);
-    it.swing.kick(k * 1.65 + 0.3 * rnd());
+    const it = items[i], k = Math.sign(x || 1), sw = k * 1.65 + 0.3 * rnd(), v = Math.abs(sw), paper = it.name === 'resume';
+    it.swing.kick(sw);
     it.tilt.kick(-k * 0.45 + (rnd() - 0.5) * 0.3);
     it.clipS.kick(k * 1.2);
     kickSag(it, 1.15);
+    sfx.play('R14', { gain: clamp(0.4 + v * 0.26, 0.45, 0.92), rate: paper ? 1.14 : 0.96 });
+    sfx.play('R10', { gain: clamp(0.22 + v * 0.11, 0.28, 0.42), rate: 1.18 });
   }
   function pokeMail(k) {
     S.shX.kick(k * 0.55); S.shZ.kick(-k * 0.75); S.shY.kick(1.2);
-    S.flap.kick(9.5 + 2 * rnd());
+    const fv = 9.5 + 2 * rnd(); S.flap.kick(fv);
+    sfx.play('R37', { gain: clamp(0.45 + fv * 0.05, 0.55, 1), rate: 0.94, pan: -0.25 });
     if (S.peekT < 0 && S.idle) startPeek();
   }
   function doPoke(name, x = 0) {
@@ -478,9 +494,10 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     }
     if (name === 'email') { emailOut(); if (S.act && S.act.kind === 'straighten') endAct(false); return 'email'; }
     if (name === 'mailbox') { pokeMail(x); return true; }
-    if (name === 'flag') { S.flag.kick(Math.sign(x || 1) * 2.6); return true; }
+    if (name === 'flag') { S.flag.kick(Math.sign(x || 1) * 2.6); sfx.play('R34', { gain: 0.58, rate: 1.14, pan: -0.25 }); return true; }
     if (name === 'hero') {
       bounce(0.2, 0.48, 0.72);
+      sfx.play('R07', { gain: 0.9, rate: 0.85 }); // как общий poke hero в world.js
       if (S.act) endAct(false);
       S.idle = true; hero.look(0.05, 0.04, 0.6); S.nextIdle = Math.max(S.nextIdle, S.T + 12);
       return true;
@@ -492,11 +509,13 @@ export function makePost({ stage, phone = stage.phone, hero }) {
   function startPeek() { S.peekT = 0; S.nextPeek = S.T + 11 + rnd() * 10; }
   function stepPeek(dt) {
     if (S.peekT < 0) return;
-    S.peekT += dt; const t = S.peekT, dur = 3.3;
+    S.peekT += dt; const t = S.peekT, dur = 3.3, prev = t - dt;
     if (t >= dur) { S.peekT = -1; S.peekOut = 0; peekG.visible = false; return; }
     const u = t / dur, out = minJerk(clamp(u / 0.22, 0, 1)) - minJerk(clamp((u - 0.46) / 0.46, 0, 1));
     S.peekOut = out;
     peekG.visible = out > 0.003;
+    if (prev <= 0 && t > 0) sfx.play('R13', { gain: 0.42, rate: 1.04, pan: -0.25 });
+    if (prev < dur * 0.46 && t >= dur * 0.46) sfx.play('R13', { gain: 0.36, rate: 0.94, pan: -0.25 });
     if (peekG.visible) {
       peekG.position.z = 0.995 + 0.52 * out;
       peekG.position.y = 2.697 + 0.05 * out + 0.02 * Math.sin(t * 7) * out;
@@ -516,8 +535,9 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     else if (kind === 'line') { lookLine(); }
     else if (kind === 'straighten') {
       hero.look(0.0, 0.0, 0.55); S.str.to(1, 0.55); S.strTilt.kick(0.9);
-      at(S.T + 0.95, () => { if (!now()) return; S.strTilt.kick(-0.7); S.strTilt.kick(0.35); });
-      at(S.T + 1.35, () => { if (!now()) return; S.str.to(0, 0.6); });
+      sfx.play('R13', { gain: 0.46, rate: 1.06 });
+      at(S.T + 0.95, () => { if (!now()) return; S.strTilt.kick(-0.7); S.strTilt.kick(0.35); sfx.play('R14', { gain: 0.52, rate: 1.1 }); });
+      at(S.T + 1.35, () => { if (!now()) return; S.str.to(0, 0.6); sfx.play('R13', { gain: 0.4, rate: 0.95 }); });
       at(S.T + 2.0, () => { if (!S.leaving) lookYou(); });
     } else if (kind === 'tap') {
       S.heroDx.to(-1.2 * artS, 0.9); S.lean.to(-0.05, 0.6); bounce(0.07, 0.42, 0.6);
@@ -526,6 +546,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       at(S.T + 1.15, () => {
         if (!now()) return;
         S.flap.kick(7.5); S.shZ.kick(0.42); S.shX.kick(0.25); S.shY.kick(0.9); bounce(0.06, 0.4, 0.55);
+        sfx.play('R37', { gain: 0.52, rate: 1.06, pan: -0.25 });
       });
       at(S.T + 1.36, () => { if (now()) S.tapArm.to(0, 0.46); });
       at(S.T + 1.74, () => { if (!now()) return; S.heroDx.to(0, 0.9); S.lean.to(0, 0.6); bounce(0.05, 0.42, 0.6); });

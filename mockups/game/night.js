@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Spring, SpringV3, clamp, lerp, ss, minJerk } from './motion.js';
 import { Soft, seeded } from './hero.js';
 import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
+import { sfx } from './sound.js';
 import { felt, wood, mat, ivory, oak, walnut, group, put, mesh, shade, word, box, ball, cyl, ring, cord, cut, sew } from '../islands/common.js';
 import { lang } from './lang.js';
 import { ruFelt } from './ru-title.js';
@@ -347,6 +348,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   /* ---------- состояние ---------- */
   const cam = still(flat(stage.view('board')));
   let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, clock = 0, veil = 0;
+  let warming = false, hum = [], bugT = 0;
   const veilMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector3(0.065, 0.085, 0.2) }, uK: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, uK); }' });
   const veils = [scene, stage.scene].map((s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), veilMat); m.frustumCulled = false; m.renderOrder = 999; m.visible = false; s.add(m); return m; });
   const savedParent = hero.root.parent, savedP = hero.root.position.clone(), savedQ = hero.root.quaternion.clone(), savedS = hero.root.scale.clone(), savedBodyY = hero.body.position.y, savedStand = hero.stand.visible;
@@ -379,7 +381,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const settle = (ok) => { const d = done; done = null; d?.(ok); };
   function resetInside() {
     caught = 0; lampUnlocked = false; events = []; clock = 0; T = 0; sleepT = 0; blinkT = 2.4; wakeT = 0;
-    idlePtr = 0; autoOn = false; autoBlend.set(0); autoT = 0; hasPtr = false; lapRock.set(0); lapJig.set(0); jarRockX.set(0); jarRockZ.set(0); tapT = 0;
+    idlePtr = 0; autoOn = false; autoBlend.set(0); autoT = 0; hasPtr = false; lapRock.set(0); lapJig.set(0); jarRockX.set(0); jarRockZ.set(0); tapT = 0; bugT = 0;
     lampLevel.set(0); lampSwingX.set(0); lampSwingZ.set(0); jar.rotation.set(0, 0, 0); base.rotation.set(0, 0, 0); lid.rotation.x = LAP.rx;
     for (const b of bugs) {
       screen.add(b.group); b.group.scale.setScalar(BUG_SCALE); b.group.rotation.set(0, 0, b.init.a); b.group.position.set(b.init.x, b.init.y, SCREEN_Z);
@@ -407,6 +409,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       (savedParent ?? stage.scene).add(hero.root); hero.root.position.copy(savedP); hero.root.quaternion.copy(savedQ); hero.root.scale.copy(savedS);
       hero.body.position.y = savedBodyY; hero.stand.visible = savedStand; for (const [o, c] of heroCast) o.castShadow = c; hero.look(0, 0, 0); hero.finish(); hero.update(0);
     }
+    for (const l of hum.splice(0)) l.stop(0.4); if (inside && !warming) hum = [sfx.loop('R26', { gain: 0.15 })];
   }
   function eventsFor(quick) {
     events = [[0.28 * (quick ? 0.8 : 1), () => hero.arms.show(0.7)]]; clock = 0;
@@ -434,6 +437,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   function move(dt) {
     if (path) {
       const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, camOut); for (let i = 0; i < 7; i++) { cam.p[i] = camOut.p[i]; cam.v[i] = camOut.v[i]; cam.a[i] = camOut.a[i]; }
+      if (joint >= 0 && before < joint - 0.52 && pt >= joint - 0.52) sfx.play('R03');
       if (joint >= 0 && before < joint && pt >= joint) swap(mode === 'enter');
       veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.16, joint - 0.012) : 1 - ss(pt, joint + 0.012, joint + 0.2);
       if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); }
@@ -442,6 +446,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   }
 
   /* ---------- поведение жуков ---------- */
+  const bugPan = (b) => clamp(b.pos.value.x * 0.18, -0.35, 0.35);
   function pathRoom(b, x, y) {
     let room = 9;
     for (const o of bugs) if (o !== b && o.mode !== 'catch' && o.mode !== 'jar') for (let i = 1; i <= 4; i++) {
@@ -472,12 +477,14 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     if (dx < dy) { gx.set(Math.sign(x || 1) * EDGE_X, clamp(y, -1.15, 1.15), 0.02); b.edgeX = Math.sign(x || 1); }
     else { gx.set(clamp(x, -1.9, 1.9), Math.sign(y || 1) * EDGE_Y, 0.02); b.edgeX = 0; }
     b.target.copy(gx); b.pos.to(gx, 0.5); b.sc.to(0.15, 0.38); b.mode = 'hide'; b.timer = 0; b.amp.to(0.15, 0.25); b.flash = 0;
+    sfx.play('R12', { gain: 0.28, rate: 1.15, pan: bugPan(b) });
   }
   function startEmerge(b) {
     const x = b.pos.value.x, y = b.pos.value.y; let gx, gy;
     if (b.edgeX !== 0) { gx = b.edgeX * (EDGE_X - 0.62); gy = clamp(y, -BUG_Y + 0.1, BUG_Y - 0.1); }
     else { gx = clamp(x, -BUG_X + 0.1, BUG_X - 0.1); gy = Math.sign(y || 1) * (EDGE_Y - 0.5); }
     b.target.set(gx, gy, SCREEN_Z); b.pos.to(b.target, 0.7); b.sc.to(BUG_SCALE, 0.55); b.mode = 'emerge'; b.timer = 0; b.amp.to(0.55, 0.35);
+    sfx.play('R12', { gain: 0.26, rate: 1.1, pan: bugPan(b) });
   }
   function startCatch(b) {
     if (b.mode === 'catch' || b.mode === 'jar') return false;
@@ -489,11 +496,12 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     b.cqEnd.copy(jarQ).multiply(qFrom(0, 0, SLOT_A[b.i])); b.cDelta.copy(b.cq0).invert().multiply(b.cqEnd);
     b.cs.setScalar(JAR_BUG); b.cT = 0; b.cDur = 1.08 + b.i * 0.06; b.mode = 'catch';
     b.group.removeFromParent(); root.add(b.group); b.group.position.copy(b.cStart); b.group.quaternion.copy(b.cq0); b.group.scale.copy(b.cScale0);
-    caught++; if (caught >= 3) { lampUnlocked = true; lampLevel.to(1, 2.3); hero.look(0, 0.06, 1.0); wakeT = 0; }
+    sfx.play('R33', { gain: clamp(0.45 + b.cVel.length() * 0.09, 0.45, 0.8), rate: 1.12 + b.i * 0.04, pan: bugPan(b) });
+    caught++; if (caught >= 3) { lampUnlocked = true; lampLevel.to(1, 2.3); hero.look(0, 0.06, 1.0); wakeT = 0; sfx.play('R27', { gain: 0.25, rate: 0.85, pan: 0.25 }); }
     if (api.oncatch) api.oncatch(caught);
     return true;
   }
-  function pokeJar(k) { jarRockZ.kick(k * 0.2); jarRockX.kick(0.12); for (const b of bugs) if (b.mode === 'jar') { b.jpos.s[0].kick(k * 0.55); b.jpos.s[2].kick(0.35); b.jrot.kick(k * 0.8); } }
+  function pokeJar(k) { jarRockZ.kick(k * 0.2); jarRockX.kick(0.12); sfx.play('R32', { gain: clamp(0.35 + Math.abs(k) * 0.2 * 1.4, 0.4, 0.85), rate: 1.0, pan: 0.22 }); for (const b of bugs) if (b.mode === 'jar') { b.jpos.s[0].kick(k * 0.55); b.jpos.s[2].kick(0.35); b.jrot.kick(k * 0.8); } if (bugs.some((b) => b.mode === 'jar') && bugT <= 0) { bugT = 0.18; sfx.play('R33', { gain: 0.2, rate: 1.16, pan: 0.22 }); } }
   function updateLegs(b, dtt, amp, phase) {
     for (let k = 0; k < 6; k++) {
       const idx = k >> 1, s = k & 1 ? -1 : 1, i = idx - 1, sw = Math.sin(phase + (idx % 2 ? PI : 0)) * 0.24 * amp;
@@ -510,6 +518,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       spinQ.setFromAxisAngle(X_AXIS, 2 * PI * minJerk(u)); deltaQ.identity().slerp(b.cDelta, s); b.group.quaternion.copy(b.cq0).multiply(spinQ).multiply(deltaQ);
       b.phase += dt * 16; updateLegs(b, dt, 0.5 + 0.5 * Math.sin(PI * u), b.phase);
       if (u >= 1) {
+        sfx.play('R32', { gain: 0.45, rate: 0.96 + b.i * 0.04, pan: 0.22 });
         b.group.removeFromParent(); jar.add(b.group); b.group.position.copy(b.jarSlot); b.group.quaternion.copy(qFrom(0, 0, SLOT_A[b.i])); b.group.scale.setScalar(JAR_BUG);
         b.jpos.set(b.jarSlot.clone()); b.jpos.to(b.jarSlot, 1.0); b.jrot.set(SLOT_A[b.i]); b.mode = 'jar'; b.jarT = 0; b.phase += 0.4;
         b.amp.set(0.55); b.jpos.s[0].kick(0); b.jpos.s[1].kick(0); b.jpos.s[2].kick(0);
@@ -529,14 +538,14 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     }
     // Экран: прогулка, остановка, замирание от света, побег к рамке.
     if (b.mode === 'walk') {
-      if (lit) { b.mode = 'freeze'; b.timer = 0.5 + rnd() * 0.15; b.target.copy(b.pos.value); b.pos.to(b.target, 0.16); b.amp.to(0.18, 0.15); b.flash = 1; }
+      if (lit) { b.mode = 'freeze'; b.timer = 0.5 + rnd() * 0.15; b.target.copy(b.pos.value); b.pos.to(b.target, 0.16); b.amp.to(0.18, 0.15); b.flash = 1; sfx.play('R29', { gain: 0.18, rate: 1.2, pan: bugPan(b) }); }
       else {
         b.timer += dt; const dx = b.target.x - b.pos.value.x, dy = b.target.y - b.pos.value.y;
         if (b.timer > 0.4 && bumps(b)) chooseWander(b);
         else if (b.timer > b.walkLimit || Math.hypot(dx, dy) < 0.09) { b.mode = 'stop'; b.timer = 0.45 + rnd() * 0.85; b.target.copy(b.pos.value); b.pos.to(b.target, 0.42); b.amp.to(0, 0.3); b.flash = 0; }
       }
     } else if (b.mode === 'stop') {
-      if (lit) { b.mode = 'freeze'; b.timer = 0.5 + rnd() * 0.15; b.pos.to(b.target, 0.16); b.amp.to(0.18, 0.15); b.flash = 1; }
+      if (lit) { b.mode = 'freeze'; b.timer = 0.5 + rnd() * 0.15; b.pos.to(b.target, 0.16); b.amp.to(0.18, 0.15); b.flash = 1; sfx.play('R29', { gain: 0.18, rate: 1.2, pan: bugPan(b) }); }
       else if ((b.timer -= dt) <= 0) chooseWander(b);
     } else if (b.mode === 'freeze') {
       b.timer -= dt; if (b.timer <= 0) { if (lit || lightDist < 1.25) startHide(b); else { b.mode = 'stop'; b.timer = 0.25 + rnd() * 0.3; b.amp.to(0, 0.3); chooseWander(b); } }
@@ -545,13 +554,14 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       if (b.timer > 0.5 && lightDist > 1.45 && !lit) startEmerge(b);
     } else if (b.mode === 'emerge') {
       b.timer += dt;
-      if (lit) { b.mode = 'freeze'; b.timer = 0.45 + rnd() * 0.15; b.pos.to(b.pos.value, 0.16); b.amp.to(0.18, 0.15); b.flash = 1; }
+      if (lit) { b.mode = 'freeze'; b.timer = 0.45 + rnd() * 0.15; b.pos.to(b.pos.value, 0.16); b.amp.to(0.18, 0.15); b.flash = 1; sfx.play('R29', { gain: 0.18, rate: 1.2, pan: bugPan(b) }); }
       else if (b.timer > 0.55 && Math.hypot(b.target.x - b.pos.value.x, b.target.y - b.pos.value.y) < 0.2) chooseWander(b);
     }
     b.pos.update(dt); b.rot.update(dt); b.sc.update(dt); b.amp.update(dt);
     const vx = b.pos.s[0].v, vy = b.pos.s[1].v, sp = Math.hypot(vx, vy);
     if ((b.mode === 'walk' || b.mode === 'emerge') && sp > 0.05) { const want = Math.atan2(-vx, vy); let d = want - b.rot.x; d = Math.atan2(Math.sin(d), Math.cos(d)); b.rot.to(b.rot.x + d, 0.42); }
-    b.phase += dt * (b.mode === 'walk' || b.mode === 'emerge' ? 2.2 + sp * 4.6 : 0.0) * clamp(0.35 + b.amp.x, 0, 1.2);
+    const dph = dt * (b.mode === 'walk' || b.mode === 'emerge' ? 2.2 + sp * 4.6 : 0.0) * clamp(0.35 + b.amp.x, 0, 1.2), ph0 = b.phase; b.phase += dph;
+    if ((b.mode === 'walk' || b.mode === 'emerge') && sp > 0.25 && Math.floor(b.phase / PI) !== Math.floor(ph0 / PI) && bugT <= 0) { bugT = 0.16; sfx.play('R33', { gain: clamp(0.1 + sp * 0.04, 0.1, 0.18), rate: 1.25, pan: bugPan(b) }); }
     const tremble = b.mode === 'freeze' ? 0.035 * Math.sin(clock * 46 + b.i * 2.1) : 0;
     b.group.position.set(b.pos.value.x, b.pos.value.y, b.pos.value.z + 0.016 * Math.sin(b.phase * 2) * b.amp.x);
     b.group.rotation.set(0, 0, b.rot.x + tremble); b.group.scale.setScalar(b.sc.x);
@@ -581,7 +591,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   }
   const softMin = (x, m) => m + 0.5 * (x - m + Math.sqrt((x - m) ** 2 + 0.2)); // Плавный нижний предел.
   function live(dt) {
-    T += dt; clock += dt; while (events.length && clock >= events[0][0]) events.shift()[1]();
+    T += dt; clock += dt; if (bugT > 0) bugT = Math.max(0, bugT - dt); while (events.length && clock >= events[0][0]) events.shift()[1]();
     // Реакции на нажатия.
     lid.rotation.x = LAP.rx + lapRock.update(dt); base.rotation.z = lapJig.update(dt);
     jar.rotation.x = jarRockX.update(dt); jar.rotation.z = jarRockZ.update(dt);
@@ -634,9 +644,9 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       pokeJar(k); return true;
     }
     if (kind === 'jar') { pokeJar(k); return true; }
-    if (kind === 'laptop') { lapRock.kick(-k * 0.95); lapJig.kick(k * 0.06); if (tapT <= 0) tapT = TAP; return true; }
-    if (kind === 'lamp') { lampSwingZ.kick(k * 0.45); lampSwingX.kick(-0.2); lampLevel.kick(lampUnlocked ? 0.25 : 0.65); return true; }
-    if (kind === 'hero') { hero.kick(0.12); wakeT = 1.6; sleepT = 0; return true; }
+    if (kind === 'laptop') { lapRock.kick(-k * 0.95); lapJig.kick(k * 0.06); sfx.play('R09', { gain: clamp(0.35 + 0.95 * Math.abs(k) * 0.35, 0.4, 0.8), rate: 0.95, pan: 0.05 }); if (tapT <= 0) { tapT = TAP; sfx.play('R12', { gain: 0.35, rate: 1.15, pan: -0.2 }); } return true; }
+    if (kind === 'lamp') { lampSwingZ.kick(k * 0.45); lampSwingX.kick(-0.2); lampLevel.kick(lampUnlocked ? 0.25 : 0.65); sfx.play('R09', { gain: clamp(0.35 + 0.45 * Math.abs(k) * 0.45, 0.4, 0.8), rate: 1.05, pan: 0.3 }); return true; }
+    if (kind === 'hero') { hero.kick(0.12); wakeT = 1.6; sleepT = 0; sfx.play('R07', { gain: 0.9, rate: 0.85, pan: -0.3 }); return true; }
     return false;
   }
   const pickRay = new THREE.Raycaster(), pickBall = new THREE.Sphere(), pickBox = new THREE.Box3(), pickP = V();
@@ -667,7 +677,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       if (api.active) live(dt); else hero.update(dt);
     },
     render() { const c = api.camera(); stage.look(c.at, c.to, c.fov); stage.renderer.render(api.active ? scene : stage.scene, stage.camera); },
-    async warm() { await api.ready; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); hero.update(0); },
+    async warm() { await api.ready; warming = true; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); warming = false; hero.update(0); },
     probes() {
       const c = api.camera(), o = { камера: [...c.at], 'точка взгляда': [...c.to], ...(hero.root.parent === root ? hero.probes() : {}) };
       if (!api.active) return o;

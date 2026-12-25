@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { track, minJerk, ss, lerp, clamp } from './motion.js';
 import { lang } from './lang.js';
 import { TOP, BOX } from './stage.js';
+import { sfx } from './sound.js';
 import { aim, HAND, POSES, LAG, pack, Glide } from './hands.js';
 import topUrl from './assets/box-top.jpg';
 import frontUrl from './assets/box-front.jpg';
@@ -15,6 +16,7 @@ const { w: BW, h: BH, d: BD, lid: LH, wall: T } = BOX;
 const REST = TOP + BH - 2.1 + 0.25; // высота середины закрытой крышки
 /* Времена сцены, секунды */
 export const OPEN = { touch: 1.02, lift: 1.2, toCam: [2.62, 3.36], cover: 3.42, away: [3.46, 4.45], end: 4.48 };
+const HANDS_IN = 0.35; // p, когда руки входят в кадр
 const D = 0.34 * HAND, GRIP_Y = 0.85, GRIP_Z = 5.6; // запястье: отступ от стенки, выше середины крышки, ближе к зрителю
 
 const PX = track([[0, 0], [1.2, 0], [1.48, 0.1], [1.75, -0.06], [2.05, 0], [OPEN.end, 0]]);
@@ -105,7 +107,7 @@ export async function makeBox({ stage, phone = stage.phone, onCover = null, view
     /** Камера сцены: без аргумента для текущего момента, null вне сцены. */
     camera(t) { if (t === undefined && !dir) return null; const c = camAt(t ?? p); return { at: c.at.toArray(), to: c.to.toArray(), fov: c.fov }; },
     /** Вызывать раньше hands.update(dt): руки берут положение крышки этого же кадра. */
-    update(dt) { hov.update(dt); let end = false; if (dir) { since += dt; p = clamp(p + rate.update(dt)[0] * dt, 0, OPEN.end); end = p === (dir > 0 ? OPEN.end : 0) && rate.x[0] * dir > 0; } place(); fingers(); if (end) stop(true); },
+    update(dt) { hov.update(dt); let end = false; if (dir) { const p0 = p; since += dt; p = clamp(p + rate.update(dt)[0] * dt, 0, OPEN.end); if (dir > 0) { if (p0 < HANDS_IN && p >= HANDS_IN) sfx.play('R12', { gain: 0.45, rate: 1 }); if (p0 < OPEN.touch && p >= OPEN.touch) sfx.play('R04', { gain: 0.8, rate: 0.95 }); if (p0 < OPEN.lift && p >= OPEN.lift) sfx.play('R05', { gain: 0.75, rate: 1 }); if (p0 < OPEN.toCam[0] && p >= OPEN.toCam[0]) sfx.play('R06', { gain: 0.85, rate: 1 }); } end = p === (dir > 0 ? OPEN.end : 0) && rate.x[0] * dir > 0; } place(); fingers(); if (end) stop(true); },
     get time() { return p; }, get busy() { return dir !== 0; }, grips: arms,
     probes: () => (lid.visible ? { крышка: lid.position.toArray(), 'крышка.поворот': lid.quaternion.toArray() } : {}),
   };

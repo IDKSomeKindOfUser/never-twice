@@ -7,12 +7,15 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Glide, Soft, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss } from './motion.js';
 import { cells, islands } from './cells.js';
+import { sfx } from './sound.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
 import WORD from './assets/prepka-word.json';
 import shot from './assets/prepka-screen.webp';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, RED = '#cf2f17';
+const WHOOSH = 0.52; // громкая середина «вжуха» приходится на стык
+const sound = (id, gain, o = {}) => { const g = clamp(gain, 0, 1.2); if (g > 0.05) sfx.play(id, { ...o, gain: g }); };
 const FELT_Y = 0.2, POT = 1.95, INNER = 1.86, RIM_Y = 2.05, SOUP_Y = 1.7, HERO = { y: 1.42, z: -2.72, s: 1.2 }, GRIP = 2.45;
 
 /* ---------- путь камеры ---------- */
@@ -142,7 +145,7 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   // Зелень и капли жира просто плывут по кругу вместе с супом.
   const bitsN = phone ? 16 : 30, herbs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 7).rotateX(-PI / 2).scale(0.055, 1, 0.03), std({ color: '#3f8f35', roughness: 0.7, side: THREE.DoubleSide }), bitsN), bits = Array.from({ length: bitsN }, () => ({ r: 0.25 + 1.42 * Math.sqrt(rnd()), a: rnd() * 6.28, s: 0.7 + rnd() * 0.8, y: rnd() * 6 })); herbs.receiveShadow = true; herbs.frustumCulled = false; pot.add(herbs);
   const dropN = phone ? 24 : 48, drops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 10, 8), gloss({ color: '#ea6a1c' }), dropN), drop = Array.from({ length: dropN }, () => ({ p: V(0, -9, 0), v: V(), s: 0 })); drops.castShadow = true; drops.frustumCulled = false; root.add(drops); let dropI = 0;
-  const splash = (x, z, k) => { ripple(x, z, k); const n = Math.round((phone ? 4 : 8) * Math.min(1.3, 0.5 + k)); for (let i = 0; i < n; i++) { const d = drop[dropI++ % dropN], a = (i + rnd()) / n * 2 * PI, f = 0.5 + 0.7 * rnd(), toMid = -0.35 * Math.hypot(x, z); d.p.set(x + Math.cos(a) * 0.24, SOUP_Y + 0.02, z + Math.sin(a) * 0.24); d.v.set(Math.cos(a) * f + x * toMid, (1.7 + 1.7 * rnd()) * (0.6 + 0.5 * k), Math.sin(a) * f + z * toMid); d.s = 0.6 + rnd(); } };
+  const splash = (x, z, k, g = 0.3 + 0.55 * k) => { ripple(x, z, k); sound('R22', g, { rate: 1.05, pan: clamp(x * 0.25, -0.4, 0.4) }); const n = Math.round((phone ? 4 : 8) * Math.min(1.3, 0.5 + k)); for (let i = 0; i < n; i++) { const d = drop[dropI++ % dropN], a = (i + rnd()) / n * 2 * PI, f = 0.5 + 0.7 * rnd(), toMid = -0.35 * Math.hypot(x, z); d.p.set(x + Math.cos(a) * 0.24, SOUP_Y + 0.02, z + Math.sin(a) * 0.24); d.v.set(Math.cos(a) * f + x * toMid, (1.7 + 1.7 * rnd()) * (0.6 + 0.5 * k), Math.sin(a) * f + z * toMid); d.s = 0.6 + rnd(); } };
 
   /* ---------- красная пелена на стыке ---------- */
   const veilMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector3(0.95, 0.27, 0.19) }, uK: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, uK); }' });
@@ -151,7 +154,7 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   /* ---------- состояние ---------- */
   const cam = still(flat(stage.view('board'))), saved = { parent: null, p: V(), q: new THREE.Quaternion(), s: V(1, 1, 1) };
   const swirlV = new Spring(0, 1.7, 1), omega = new Glide(0), reachR = new Glide(0), reachL = new Glide(0), jig = { x: new Soft(0, 0.45, 0.22), z: new Soft(0, 0.45, 0.22), y: new Soft(0, 0.3, 0.25) }, slosh = { x: new Soft(0, 0.62, 0.12), z: new Soft(0, 0.62, 0.12) }, sway = new Spring(0, 0.5, 1);
-  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, a = -2.25, visits = 0, events = [], clock = 0, gaze = 'spoon', gazeT = 4, veil = 0;
+  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, a = -2.25, visits = 0, events = [], clock = 0, gaze = 'spoon', gazeT = 4, veil = 0, hum = [], stir = null, warming = false;
   const bowl = V(), grip = V(), dir = V(), was = V(), t1 = V(), t2 = V(), q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), up = V(0, 1, 0), m4 = new THREE.Matrix4(), eu = new THREE.Euler();
 
   /** Черпак идёт по овалу, рука ведёт верх ложки в ту же сторону по кругу поменьше; хват всегда на одном месте ложки. */
@@ -164,6 +167,9 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
     if (inside === api.active) return; api.active = inside;
     if (inside) { saved.parent = hero.root.parent; saved.p.copy(hero.root.position); saved.q.copy(hero.root.quaternion); saved.s.copy(hero.root.scale); root.add(hero.root); hero.root.position.set(0, HERO.y, HERO.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s); hero.look(0, -0.1, 0); } else { events = []; for (const g of [omega, reachR, reachL]) g.set(0); hero.arms.grow.set(0); hero.hat.off(0.01); hero.hat.finish(); hero.squash(0); (saved.parent ?? stage.scene).add(hero.root); hero.root.position.copy(saved.p); hero.root.quaternion.copy(saved.q); hero.root.scale.copy(saved.s); }
     hero.root.updateMatrixWorld(true); hero.still();
+    for (const l of hum.splice(0)) l.stop(0.4);
+    if (stir) { stir.stop(0.4); stir = null; }
+    if (inside && !warming) hum = [sfx.loop('R20', { gain: 0.22 })];
   };
   const go = (keys, jt) => { path = new Path({ p: [...cam.p], v: [...cam.v], a: [...cam.a] }, keys); pt = 0; joint = jt; return new Promise((r) => { done = r; }); };
   const intro = (from, k = 1) => { events = [[0.1, () => hero.look(0, 0.12, 0.5)], [0.3, () => hero.arms.show(0.62 * k)], [0.5, () => reachR.to(1, 0.72 * k)], [0.62, () => reachL.to(1, 0.7 * k)], [0.5, () => hero.hat.drop(2.3)], [0.95, () => hero.look(-0.18, -0.3, 0.5)], [1.32 * k, () => omega.to(1.85, 1.1)], [1.75 * k, () => hero.look(0.05, 0.02, 0.45)], [3.0 * k, () => { gaze = 'spoon'; gazeT = 3.5; }]].map(([t, f]) => [t * (k < 1 ? 0.85 : 1) + from, f]); clock = 0; gaze = 'free'; };
@@ -196,7 +202,7 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   }
   const arrive = () => { path = null; const ok = mode === 'enter' ? 'in' : 'board'; mode = ok; if (ok === 'board') { hero.look(0, 0, 0.6); } settle(true); };
   const move = (dt) => {
-    if (path) { const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam); if (joint >= 0 && before < joint && pt >= joint) { swap(mode === 'enter'); if (mode === 'exit') { hero.look(0.8, 0.35, 0); hero.look(0.3, 0.3, 0.8); hero.kick(1.6); } } veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.15, joint - 0.01) : 1 - ss(pt, joint + 0.01, joint + 0.19); if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); } } else if (veil) veil = 0;
+    if (path) { const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam); if (joint >= 0 && before < joint - WHOOSH && pt >= joint - WHOOSH) sfx.play('R03'); if (joint >= 0 && before < joint && pt >= joint) { swap(mode === 'enter'); if (mode === 'exit') { hero.look(0.8, 0.35, 0); hero.look(0.3, 0.3, 0.8); hero.kick(1.6); } } veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.15, joint - 0.01) : 1 - ss(pt, joint + 0.01, joint + 0.19); if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); } } else if (veil) veil = 0;
     veilMat.uniforms.uK.value = veil; for (const v of veils) v.visible = veil > 0.001;
   };
 
@@ -210,9 +216,9 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   };
   const vegStep = (o, dt) => {
     const p = o.p, v = o.v, lev = level(p.x, p.z), deep = clamp((lev + 0.12 - p.y) / 0.42, 0, 1), r = Math.hypot(p.x, p.z) || 1e-3; o.t -= dt; if (o.lift > 1e-4) { const d = o.lift * (1 - Math.exp(-dt * 14)); o.lift -= d; v.y += d; } let fy = -8.2 * (1 - deep), spin = spinAt(r) * deep;
-    if (o.mode === 'float') { fy += (lev - 0.02 - p.y) * 30 * deep - v.y * 5.5 * deep; if (o.t <= 0 && mode === 'in' && omega.x > 1.2) { const busy = vegs.some((x) => x !== o && x.mode !== 'float'); if (busy) o.t = 0.35; else leap(o); } }
+    if (o.mode === 'float') { fy += (lev - 0.02 - p.y) * 30 * deep - v.y * 5.5 * deep; if (o.t <= 0 && mode === 'in' && omega.x > 1.2) { const busy = vegs.some((x) => x !== o && x.mode !== 'float'); if (busy) o.t = 0.35; else { leap(o); sound('R07', 0.25, { rate: 1.08, pan: clamp(o.p.x * 0.25, -0.4, 0.4) }); } } }
     else if (o.mode === 'dive') { fy += (SOUP_Y - 1.12 - p.y) * 26 * deep - v.y * 7 * deep; if (p.y < SOUP_Y - 0.9 && Math.hypot(o.aim.x - p.x, o.aim.z - p.z) < 0.3) { o.mode = 'rise'; o.push = 0; } }
-    else if (o.mode === 'rise') { o.push = Math.min(1, o.push + dt * 6); fy = deep > 0.02 ? (o.up - v.y) * 9.5 * o.push : fy; if (deep < 0.05) { o.mode = 'air'; o.w.set((rnd() - 0.5) * 5, (rnd() - 0.5) * 4, -o.side * (2 + 2 * rnd())); splash(p.x, p.z, 0.55); } }
+    else if (o.mode === 'rise') { o.push = Math.min(1, o.push + dt * 6); fy = deep > 0.02 ? (o.up - v.y) * 9.5 * o.push : fy; if (deep < 0.05) { o.mode = 'air'; o.w.set((rnd() - 0.5) * 5, (rnd() - 0.5) * 4, -o.side * (2 + 2 * rnd())); splash(p.x, p.z, 0.55, clamp(0.25 + 0.08 * Math.abs(v.y), 0.35, 0.9)); } }
     else { fy -= v.y * 5.6 * deep * (v.y < 0 ? 1 : 0.4); if (v.y < 0 && deep > 0.3 && !o.wet) { splash(p.x, p.z, clamp(-v.y / 5, 0.3, 1.2)); jig.y.kick(clamp(-v.y * 0.05, 0, 0.3)); o.wet = true; } if (deep > 0.95 && v.y > -0.5) { o.mode = 'float'; o.t = (phone ? 5 : 6.5) + 3 * rnd(); } }
     if (deep < 0.05) o.wet = false;
     // Горизонтально: течение, стенка, ложка, соседи.
@@ -229,7 +235,7 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   const live = (dt) => { // жизнь мира
     T += dt; clock += dt; while (events.length && clock >= events[0][0]) events.shift()[1]();
     // Мешает не как мотор: на дальней стороне круга тянет чуть медленнее.
-    const w = omega.update(dt) * (1 + 0.13 * Math.sin(a + 0.8) + 0.05 * Math.sin(T * 0.61)); a += w * dt; swirlV.to(w * 0.62); const pow = Math.max(0, swirlV.update(dt)); uni.uTurn.value += pow * dt; uni.uPow.value = pow; uni.uT.value = T;
+    const w = omega.update(dt) * (1 + 0.13 * Math.sin(a + 0.8) + 0.05 * Math.sin(T * 0.61)); if (!warming) { const sg = clamp(0.08 + 0.115 * omega.x, 0.15, 0.5); if (omega.x > 0.12) { if (stir) stir.set(sg); else stir = sfx.loop('R21', { gain: sg }); } else if (stir) { stir.stop(0.15); stir = null; } } a += w * dt; swirlV.to(w * 0.62); const pow = Math.max(0, swirlV.update(dt)); uni.uTurn.value += pow * dt; uni.uPow.value = pow; uni.uT.value = T;
     was.copy(bowl); spoonAt(a); if (dt > 0) uni.uSpoon.value.set(bowl.x, bowl.z, (bowl.x - was.x) / dt * 0.7, (bowl.z - was.z) / dt * 0.7);
     for (const s of Object.values(jig)) s.update(dt); slosh.x.update(dt); slosh.z.update(dt); uni.uSlosh.value.set(slosh.x.x + 0.012 * pow * Math.cos(a), slosh.z.x + 0.012 * pow * Math.sin(a)); for (const r of uni.uRings.value) r.z += dt;
     const jy = clamp(jig.y.x, -0.12, 0.12); pot.rotation.set(jig.x.x, 0, jig.z.x + 0.004 * Math.sin(a) * pow); pot.scale.set(1 + jy * 0.5, 1 - jy, 1 + jy * 0.5); pot.position.y = Math.abs(jig.x.x) * 0.9 + Math.abs(jig.z.x) * 0.9;
@@ -252,13 +258,13 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   /** Живой ответ на нажатие. Повторные нажатия складываются. Имена: pot, soup, hat, hero, screen, veg0…, letter0…, word. */
   const poke = (name, x = rnd() - 0.5) => {
     if (!api.active || !name) return false; const n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
-    if (kind === 'pot') { jig.z.kick(-k * 0.5); jig.x.kick(0.22); jig.y.kick(0.9); slosh.x.kick(k * 0.55); slosh.z.kick(0.35); ripple(0, 0, 0.9); hero.kick(0.7); vegs.forEach((o) => { if (o.mode === 'float') { o.lift = Math.min(3, (o.lift ?? 0) + 1.6 + rnd() * 1.1); o.w.x += (rnd() - 0.5) * 3; } }); gaze = 'you'; gazeT = 1.6; hero.look(0.1, 0.05, 0.7); }
-    else if (kind === 'soup') { omega.x < 1 ? 0 : omega.to(Math.min(3.6, omega.x + 0.8), 0.35).then((ok) => ok && mode === 'in' && omega.to(1.85, 2.4)); ripple(x * 1.2, 0.6, 0.8); }
-    else if (kind === 'hat') hero.hat.toss(3.4);
-    else if (kind === 'veg') { const o = vegs[n < 0 ? Math.floor(rnd() * vegs.length) : n % vegs.length]; if (o.mode === 'float') leap(o, 1.12); else if (o.mode === 'air') { o.lift = Math.min(3, (o.lift ?? 0) + 3); o.w.multiplyScalar(1.4).x += 3; } }
-    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); }
-    else if (kind === 'letter' || kind === 'word') letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); });
-    else if (kind === 'hero') { hero.kick(2.6); gaze = 'you'; gazeT = 1.8; hero.look(0.1, 0.1, 0.7); }
+    if (kind === 'pot') { jig.z.kick(-k * 0.5); jig.x.kick(0.22); jig.y.kick(0.9); slosh.x.kick(k * 0.55); slosh.z.kick(0.35); ripple(0, 0, 0.9); hero.kick(0.7); vegs.forEach((o) => { if (o.mode === 'float') { o.lift = Math.min(3, (o.lift ?? 0) + 1.6 + rnd() * 1.1); o.w.x += (rnd() - 0.5) * 3; } }); gaze = 'you'; gazeT = 1.6; hero.look(0.1, 0.05, 0.7); sound('R08', 0.85, { rate: 0.92, pan: clamp(x * 0.7, -0.4, 0.4) }); }
+    else if (kind === 'soup') { const fast = omega.x >= 1; omega.x < 1 ? 0 : omega.to(Math.min(3.6, omega.x + 0.8), 0.35).then((ok) => ok && mode === 'in' && omega.to(1.85, 2.4)); ripple(x * 1.2, 0.6, 0.8); sound('R22', fast ? 0.55 : 0.4, { rate: 1.05, pan: clamp(x * 0.6, -0.4, 0.4) }); }
+    else if (kind === 'hat') { hero.hat.toss(3.4); sfx.play('R07', { gain: 0.6, rate: 1.2 }); }
+    else if (kind === 'veg') { const o = vegs[n < 0 ? Math.floor(rnd() * vegs.length) : n % vegs.length], pan = clamp(o.p.x * 0.25, -0.4, 0.4); if (o.mode === 'float') { leap(o, 1.12); sound('R07', 0.5, { rate: 1.08, pan }); } else if (o.mode === 'air') { o.lift = Math.min(3, (o.lift ?? 0) + 3); o.w.multiplyScalar(1.4).x += 3; sound('R07', 0.4, { rate: 1.08, pan }); } else sound('R07', 0.4, { rate: 1.08, pan }); }
+    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { gain: 0.9 }); }
+    else if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); }
+    else if (kind === 'hero') { hero.kick(2.6); gaze = 'you'; gazeT = 1.8; hero.look(0.1, 0.1, 0.7); sfx.play('R07', { gain: 0.9, rate: 0.85 }); }
     else return false; return true;
   };
   const ray = new THREE.Raycaster(), ball = new THREE.Sphere(), box = new THREE.Box3(), hitP = V();
@@ -281,7 +287,7 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
     update(dt) { move(dt); if (api.active) live(dt); else hero.update(dt); },
     render() { const c = api.camera(); stage.look(c.at, c.to, c.fov); stage.renderer.render(api.active ? scene : stage.scene, stage.camera); },
     /** Собирает шейдеры заранее, чтобы на стыке не было задержки. */
-    async warm() { await api.ready; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); for (let i = 0; i < 360; i++) for (const o of vegs) vegStep(o, 1 / 120); stage.renderer.render(scene, stage.camera); swap(false); hero.update(0); },
+    async warm() { await api.ready; warming = true; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); for (let i = 0; i < 360; i++) for (const o of vegs) vegStep(o, 1 / 120); stage.renderer.render(scene, stage.camera); swap(false); warming = false; hero.update(0); },
     probes() {
       const c = cam.p, o = { камера: c.slice(0, 3), 'точка взгляда': c.slice(3, 6), ...(hero.root.parent === root ? hero.probes() : {}) }; if (!api.active) return o;
       const w = (p) => [p.x + O.x, p.y + O.y, p.z + O.z]; o.черпак = w(bowl); o.хват = w(grip); vegs.forEach((x) => { o[x.kind] = w(x.p); }); o.экран = screen.tilt.getWorldQuaternion(new THREE.Quaternion()).toArray(); return o;

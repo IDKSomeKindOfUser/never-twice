@@ -51,7 +51,7 @@ const RU = {
   '3. Mind the cat': '3. Осторожно, кот', 'The cat may lie down on any field. Do not argue. Pet the cat, and it will leave when it is ready.': 'Кот может лечь на любую клетку. Не спорьте. Погладьте его, и он уйдёт, когда сам решит.',
   'In the box': 'В коробке', '1 board, 28 spaces': '1 поле, 28 клеток', '8 islands': '8 островов', '2 wooden dice': '2 деревянных кубика', '1 figure with button eyes': '1 фигурка с глазами-пуговицами', '1 deck of Chore cards': '1 колода карточек «Рутина»', '1 spool of red thread': '1 катушка красных ниток', '1 cat (not included, came by itself)': '1 кот (в набор не входит, пришёл сам)',
   'How to win': 'Как выиграть', 'Reach Finish, close the box and write to Alisher.': 'Дойдите до финиша, закройте коробку и напишите Алишеру.',
-  Credits: 'Авторы', 'Cat model:': 'Модель кота:', 'by guillaume.bolis,': ', guillaume.bolis,', ', modified.': ', с изменениями.', 'Hands:': 'Руки:', 'by davidfischer,': ', davidfischer,', 'Textures from': 'Текстуры:', 'Music,': 'Музыка,',
+  Credits: 'Авторы', 'Cat model:': 'Модель кота:', 'by guillaume.bolis,': ', guillaume.bolis,', ', modified.': ', с изменениями.', 'Hands:': 'Руки:', 'by davidfischer,': ', davidfischer,', 'Textures from': 'Текстуры:', 'Music,': 'Музыка,', 'Sounds from Freesound,': 'Звуки с Freesound,', ', trimmed:': ', обрезаны:',
 };
 export const missing = new Set();
 /** Перевод по английскому тексту. Нет перевода — остаётся английский, ключ попадает в missing. */

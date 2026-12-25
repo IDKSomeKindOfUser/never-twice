@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Spring, clamp, lerp, minJerk, ss } from './motion.js';
 import { cells, along, STEP, COUNT, CELL_Y } from './cells.js';
 import { Glide, Grip, POSES, aim, pack, pinchPose } from './hands.js';
+import { sfx } from './sound.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), TAU = Math.PI * 2;
 const HERO = 1.2, GRIP_Y = 1.74; // масштаб фигурки на поле и высота хвата за голову
@@ -117,7 +118,7 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
     const s = new Array(9), s1 = new Array(9), ph = rnd() * 0.4, fq = 3.4 + rnd() * 0.25;
     // встряхивание: три затухающих качка, кисть запаздывает за рукой
     const env = (t) => ss(t, S(1.92), S(2.24)) * (1 - ss(t, S(2.4), S(2.75))) * Math.exp(-1.1 * Math.max(0, t - S(2.12))), wave = (t) => env(t) * Math.sin(TAU * fq * (t - S(1.95)) + ph);
-    const hs = V(), corrV = [V(), V()]; let plan = null, want = null;
+    const hs = V(), corrV = [V(), V()], grabbed = [false, false]; let plan = null, want = null, shook = false;
     const at = (t, o) => {
       path(t, o); const h = wave(t), l = wave(t - 0.055); o[1] += 0.85 * h; o[2] += 0.35 * h; o[4] -= 0.2 * l; o[6] += 0.1 * l;
       if (plan) for (let c = 0; c < 3; c++) o[c] += t <= T.rel ? rise(0, hs.getComponent(c), t - T.rel + 0.7, 0.7) : fade(0, hs.getComponent(c), t - T.rel, 0.5);
@@ -164,7 +165,7 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
       const g = t < T1 - 0.06 ? G.reach : t < T2 - 0.36 ? G.first : t < T2 - 0.04 ? G.over : t < T.rel - 0.1 ? G.both : G.let; grip.update(dt, g, t < T1 - 0.06 ? 9 : t < T.rel - 0.1 ? 15 : 26);
     }
     let released = false, settled = false, holding = true;
-    const release = () => { released = true; for (let i = 0; i < 2; i++) dice.dice[i].children[0].quaternion.copy(face[i]); dice.release().then(() => { settled = true; }); };
+    const release = () => { released = true; sfx.play('R15', { gain: 0.5, rate: 1.08 }); for (let i = 0; i < 2; i++) dice.dice[i].children[0].quaternion.copy(face[i]); dice.release().then(() => { settled = true; }); };
     const me = {
       kind: 'throw', t: 0, can: () => !plan, redirect(v) { values = v; },
       // последние 0.4 с шаг чуть растянут, чтобы вылет пришёлся ровно на кадр
@@ -173,11 +174,14 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
         if (!released && t > T.rel + 1e-6) release();
         if (!plan) { if (t >= T.prep) prepare(); else if (!want) dice.begin?.(want = request()); else dice.think?.(); } // бросок считается, пока рука собирает кубики
         setHand(at(t, s), CUP);
+        if (!shook && !released && t >= S(1.95)) { shook = true; sfx.play('R15', { gain: 0.55, rate: 1 }); }
         if (!released) {
           inHand(t);
           for (const i of [first, 1 - first]) {
             // кубик уходит в ладонь под тем углом, под каким лежал, и ложится в горсти уже над столом
-            const w = minJerk((t - grab[i][0]) / (grab[i][1] - grab[i][0])); if (w <= 0) continue; P.copy(hold[i].p); Q.copy(hold[i].q);
+            const w = minJerk((t - grab[i][0]) / (grab[i][1] - grab[i][0])); if (w <= 0) continue;
+            if (!grabbed[i]) { grabbed[i] = true; sfx.play('R16', { gain: 0.42, rate: 1.05, pan: clamp((rest[i].p.x - 10) / 60, -0.3, 0.35) }); sfx.play('R12', { gain: 0.4, rate: 1 }); }
+            P.copy(hold[i].p); Q.copy(hold[i].q);
             if (w < 1) { P.lerpVectors(rest[i].p, P, w); if (rest[i].q.dot(Q) < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w); q2.copy(Q); Q.copy(rest[i].q).slerp(q2, minJerk((t - grab[i][0] - 0.14) / (grab[i][1] - grab[i][0] - 0.14))); P.y = Math.max(P.y, RESTY + extra(Q, UP)); }
             const e = T.rel - t; if (plan && e < 0.3) for (let c = 0; c < 3; c++) P.setComponent(c, P.getComponent(c) + rise(0, corrV[i].getComponent(c), 0.3 - e, 0.3));
             kept[i].p.copy(P); kept[i].q.copy(Q).multiply(hold[i].e);
@@ -242,18 +246,26 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
       heroQ.setFromAxisAngle(UP, yaw); const an = Math.hypot(tx, tz); if (an > 1e-6) heroQ.premultiply(q.setFromAxisAngle(a.set(tz, 0, -tx).normalize(), an));
       // фигурка качается вокруг точки хвата, подошва отстаёт
       a.set(0, headY(), 0).applyQuaternion(heroQ); heroPos.set(G.x, G.y + headY(), G.z).sub(a);
-      if (cur.i > touched + 1) { touched = cur.i - 1; knock(); }
+      if (cur.i > touched + 1) { touched = cur.i - 1; knock(hops[touched]); }
       return went >= 1;
     }
     const AJAR = pinchPose(WIDE); AJAR.live = 0; AJAR.curl = AJAR.curl.map(([x, y]) => [x - 0.3, y]); // пальцы разведены шире головы
     /** Щепоть на голове: пальцы идут внутрь, пока подушечки не лягут на неё. */
-    const headAt = V(), snug = pack({ ...pinchPose(HEAD), live: 0 }); [0.34, 0, 0.36, 0, 0.12, 0, 0.1, 0, 0.12].forEach((v, i) => { snug[i] += v; }); let hold = false; const SNUG = [15, 15, 15, 15, 26];
+    const headAt = V(), snug = pack({ ...pinchPose(HEAD), live: 0 }); [0.34, 0, 0.36, 0, 0.12, 0, 0.1, 0, 0.12].forEach((v, i) => { snug[i] += v; }); let hold = false, touchSnd = false; const SNUG = [15, 15, 15, 15, 26];
     const squeeze = (dt) => {
       if (!hold) { hold = true; grip.take(); grip.boxes = []; grip.floor = null; grip.ball = { c: headAt, r: SKULL, thumb: SKULL + 0.07 }; }
       hero.root.updateMatrixWorld(true); hero.head.localToWorld(headAt.set(0, 0.7, 0)).sub(hand.node.position).applyQuaternion(q.copy(hand.node.quaternion).invert()); grip.update(dt, snug, SNUG);
+      if (!touchSnd) for (let k = 0; k < 5; k++) if (grip.depth(k, grip.x[k * 2], grip.x[k * 2 + 1]) > 0) { touchSnd = true; sfx.play('R12', { gain: 0.42, rate: 0.95 }); sfx.play('R17', { gain: 0.4, rate: 0.96 }); break; }
     };
-    const loose = () => { if (!hold) return; hold = false; grip.ball = null; shape = null; for (let i = 0; i < grip.v.length; i++) hand.fing.v[i] = grip.v[i]; };
-    const knock = () => soft.kick(3.6 + rnd() * 0.5);
+    const loose = () => { if (!hold) return; hold = false; grip.ball = null; shape = null; for (let i = 0; i < grip.v.length; i++) hand.fing.v[i] = grip.v[i]; sfx.play('R12', { gain: 0.32, rate: 0.92 }); };
+    /** Касание подошвой клетки: тап R17, короткий тканевый подскок R12, в конце серии — мягкий плюх R07. */
+    const knock = (hop, last = false) => {
+      soft.kick(3.6 + rnd() * 0.5);
+      const speed = hop ? 4 * hop.H / hop.dur : 8, pan = clamp(heroPos.x / 55, -0.28, 0.28);
+      sfx.play('R17', { gain: clamp(0.3 + speed * 0.022, 0.32, 0.88), rate: 0.96, pan });
+      sfx.play('R12', { gain: clamp(0.24 + speed * 0.012, 0.28, 0.55), rate: 0.92, pan });
+      if (last) sfx.play('R07', { gain: clamp(0.3 + speed * 0.02, 0.32, 0.6), rate: 1.12, pan });
+    };
     const me = {
       kind: 'move', t: 0, can: () => mode !== 'out',
       redirect(i) { target = i; if (mode === 'in') plan(cell); else plan(now, true); },
@@ -262,7 +274,7 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
         if (mode === 'in') { if (t < IN - 0.1) pose(t < IN * 0.4 ? 'open' : AJAR, 0.26); else squeeze(dt); inPath(t, s); setHand(s, PINCH); if (t >= IN + SHUT) { mode = 'carry'; t0 += IN + SHUT; ride(0, cur); G.set(cur.x, cur.y, cur.z); side0.set(cur.dx); side.set(cur.dx); } }
         else if (mode === 'carry') {
           carryT += dt; const end = carry(carryT, dt); squeeze(dt); reach(a.set(G.x, G.y + headY(), G.z).clone(), s); s[3] -= 0.006 * vel.x; s[5] -= 0.006 * vel.z; setHand(s, PINCH); setHero();
-          if (end) { mode = 'out'; t0 = me.t; knock(); stand2(to); build(); }
+          if (end) { mode = 'out'; t0 = me.t; knock(hops[hops.length - 1], true); stand2(to); build(); }
         } else { loose(); pose(t < OPEN + AWAY * 0.42 ? AJAR : 'rest', t < OPEN + AWAY * 0.42 ? 0.14 : 0.4); outPath(t - OPEN, s); setHand(s, PINCH); }
       },
       held: () => mode === 'carry',
@@ -473,7 +485,15 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
     resize() { if (held) { aimAtReader(); put(); } },
     update(dt) {
       if (held) clock += dt; if (!dir) { if (held && !calm) put(); return; }
-      const r = rate.update(dt)[0], to = (dir > 0) === back2 ? 0 : full(); p = clamp(p + r * dt, 0, full()); const end = p === to && r * (to ? 1 : -1) > 0; put(); if (end) stop(true);
+      const r = rate.update(dt)[0], to = (dir > 0) === back2 ? 0 : full(), p0 = p; p = clamp(p + r * dt, 0, full()); const end = p === to && r * (to ? 1 : -1) > 0; put();
+      if (back2 && dir < 0) {
+        if (p0 < 0.62 && p >= 0.62) sfx.play('R13', { gain: 0.46, rate: 0.95 });
+        if (p0 < 1.66 && p >= 1.66) sfx.play('R13', { gain: 0.42, rate: 0.92, pan: 0.15 });
+      } else if (dir > 0) {
+        if (p0 < 0.68 && p >= 0.68) sfx.play('R13', { gain: 0.6, rate: 1, pan: 0.12 });
+        if (p0 < 1.82 && p >= 1.82) sfx.play('R13', { gain: 0.5, rate: 1.05, pan: -0.12 });
+      }
+      if (end) stop(true);
     },
     get out() { return held; }, get read() { return !dir && held && reading(); }, get time() { return [back2 ? 'back' : 'take', p]; },
     /** Точка листа для проверок: место, лицевая нормаль. */ point: (x, v) => { const o = surf(x, v, pt()); return { p: o.p, n: o.n }; }, size: [HW, LEN],

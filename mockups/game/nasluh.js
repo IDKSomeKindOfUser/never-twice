@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Glide, seeded } from './hero.js';
 import { clamp, lerp, ss, minJerk } from './motion.js';
 import { makeWorld } from './world.js';
+import { sfx } from './sound.js';
 import word from './assets/nasluh-word.json';
 import shot from './assets/nasluh-screen.webp';
 import woodColUrl from './tex/wood_col.jpg';
@@ -428,6 +429,7 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
     active: null, loopOn: false, loopT: 0, loops: 0, row: 0, rowCount: 0, introDone: false, leaving: false, gaze: 'stitch', glance: null, nextViewer: 0, nodT0: 0,
     liftBuf: new Float32Array(0), bounceClicks: [],
   };
+  let knitLoop = null, knitGain = 0.2, ringC1 = null, ringC2 = null, ringR1 = 0, ringR2 = 0;
 
   function makeSet(name) {
     const cfg = CFG[name], hx = cfg.hero[0], hy = cfg.hero[1], hz = cfg.hero[2], S = 1.2;
@@ -456,6 +458,9 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
     // опорные колышки для проб: ближний к динамику, средние и дальний; нажатый колышек и соседи в пробы не входят
     const sorted = pegs.list.slice().sort((a, b) => a.d - b.d).filter((p) => Math.hypot(p.x - set.anchor.x, p.z - set.anchor.z) > 0.9);
     set.probePegs = [0.12, 0.4, 0.66, 0.9].map((f) => sorted[Math.floor(sorted.length * f)]);
+    // редкие колышки для тихого каскада по фронту: без него на один фронт пришлось бы слишком много попаданий
+    const byD = pegs.list.slice().sort((a, b) => a.d - b.d), pick = (fs) => fs.map((f) => byD[Math.min(byD.length - 1, Math.floor(byD.length * f))]).filter((q, i, a) => a.indexOf(q) === i);
+    set.ringPegs = pick([0.15, 0.42, 0.68, 0.9]); set.burstPegs = pick([0.25, 0.62, 0.88]);
     return set;
   }
 
@@ -481,9 +486,13 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
       state.liftBuf = new Float32Array(S.pegs.list.length);
     },
     swapped(inside) {
-      const S = state.active; state.hp.group.visible = inside;
+      const S = state.active; state.hp.group.visible = inside; ringC1 = ringC2 = null; shotTimes.length = 0;
       if (inside) { hero.root.position.set(S.hx, S.hy, S.hz); hero.root.rotation.set(0, 0, 0); }
-      else resetVisit();
+      else { knitLoop = null; resetVisit(); }
+    },
+    ambient() {
+      knitGain = 0.2; knitLoop = sfx.loop('R30', { gain: knitGain });
+      return [knitLoop];
     },
     intro(k = 1) {
       const S = state.active;
@@ -502,7 +511,7 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
         [-0.50, () => { hero.arms.grow.set(1); bodyApply(T, 0, 0); }], // руки уже держат спицы, как только камера вынырнула из войлока (кадр закрыт пеленой)
         [0.00, () => hero.look(0.30, -0.12, 0.8)],      // взгляд на чашку и левую руку
         [0.20, () => pressButton(S, 0, true)],          // первое кольцо открывает радио, пока камера встаёт
-        [0.22, () => { S.hpClicks.push(T); }],          // ладонь поправляет чашку
+        [0.22, () => { S.hpClicks.push(T); sound('R12', { gain: 0.5, rate: 0.94 }); }], // ладонь поправляет чашку
         [0.42, () => state.reachL.to(0, 0.5)],          // рука уходит от чашки к спице
         [0.66, () => hero.look(0.04, -0.42, 0.62)],
         [0.86, () => { state.nodT0 = T; state.loops = 0; state.rowCount = 0; state.row = 0; S.scarfScroll.set(0); state.introDone = true; state.gaze = 'stitch'; state.nextViewer = T + 4.3; }], // первая петля и кивок
@@ -542,18 +551,35 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
   hooks.layout(stage.camera.aspect > 0.9);
 
   /* ---------- кнопки и кольца ---------- */
+  const shotTimes = [];
+  function sound(id, o) { // не больше 14 одиночных звуков в секунду
+    for (let i = shotTimes.length - 1; i >= 0; i--) if (T - shotTimes[i] >= 1) shotTimes.splice(i, 1);
+    if (shotTimes.length >= 14) return;
+    shotTimes.push(T); sfx.play(id, o);
+  }
+  const pegPan = (S, p) => clamp((p.x - (S.cfg.deck.x0 + S.cfg.deck.x1) / 2) / ((S.cfg.deck.x1 - S.cfg.deck.x0) / 2) * 0.4, -0.4, 0.4);
+  function waveNear(S, p) {
+    const near = S.pegs.list.filter((q) => q !== p && Math.hypot(q.x - p.x, q.z - p.z) / P < WAVE_R).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
+    return [0.12, 0.45, 0.78].map((f) => near[Math.floor(near.length * f)]).filter((q, i, a) => q && a.indexOf(q) === i).map((q) => ({ q, wd: Math.hypot(q.x - p.x, q.z - p.z) / P }));
+  }
   function pressButton(S, idx, quiet) {
     if (idx < 0 || idx > 3) idx = 0;
     const b = S.radio.buttons[idx], now = T;
+    sound('R29', { gain: quiet ? 0.46 : 0.64, rate: 0.94 + 0.04 * idx, pan: -0.3 });
+    sound('R31', { gain: quiet ? 0.32 : 0.5, rate: 0.9 + 0.025 * idx, pan: -0.3, delay: BURST_AT });
     b.goal = 1; b.goalT = now;
     S.buttonPress.push(now); S.rockPress.push(now); S.needlePress.push(now);
     if (S.buttonPress.length > 5) S.buttonPress.shift();
     if (S.rockPress.length > 4) S.rockPress.shift();
     if (S.needlePress.length > 4) S.needlePress.shift();
-    later(now + BURST_AT, () => S.bursts.push({ t0: T }));
+    later(now + BURST_AT, () => S.bursts.push({ t0: T, hit: 0 }));
     if (!quiet) { // нажатия зрителя считаются: любые четыре подряд поднимают три дорожки
       S.buttonCount++;
-      if (S.buttonCount % 4 === 0) later(now + 0.22, () => { S.lanes.on = true; S.lanes.t0 = T; });
+      if (S.buttonCount % 4 === 0) later(now + 0.22, () => {
+        S.lanes.on = true; S.lanes.t0 = T;
+        const g = state.ringFade;
+        if (g > 0.08) { sound('R31', { gain: 0.3 * g, rate: 0.86, pan: -0.25 }); sound('R29', { gain: 0.2 * g, rate: 0.9, pan: -0.2 }); }
+      });
     }
   }
   const laterList = [];
@@ -615,6 +641,11 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
         }
       }
     }
+    // вязание: громкость петли чуть растёт на «вытянуть»
+    if (knitLoop && state.loopOn) {
+      const kg = 0.2 + 0.08 * bump((state.loopT - 0.55) / 0.40);
+      if (Math.abs(kg - knitGain) > 0.01) { knitGain = kg; knitLoop.set(kg, 1); }
+    }
     // взгляд и кивок
     let gy = 0.04, gp = -0.42, gtime = 0.62;
     if (state.gaze === 'intro') { gy = 0.14; gp = -0.26; }
@@ -672,6 +703,48 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
     const R1 = RING_V * tau1 - RING_BACK + 0.10 * Math.sin(tau1 * 1.9 + cyc1 * 1.1) * Math.sin(tau1 * 0.7 + 0.3);
     const R2 = RING_V * tau2 - RING_BACK + 0.10 * Math.sin(tau2 * 1.9 + cyc2 * 1.1) * Math.sin(tau2 * 0.7 + 0.3);
     const win1 = mj01(tau1 / 0.30) * (1 - mj01((tau1 - (RING_T - 0.30)) / 0.30)), win2 = mj01(tau2 / 0.30) * (1 - mj01((tau2 - (RING_T - 0.30)) / 0.30));
+    // звуки колец, всплесков и волн: момент, когда фронт доходит до динамика или колышка
+    if (dt > 0) {
+      const base = RING_A1 / GAIN_RING;
+      if (ringC1 !== cyc1) {
+        ringC1 = cyc1; ringR1 = R1;
+        const g = 0.5 * (amp1 / base) * fade;
+        if (g > 0.06) sound('R31', { gain: clamp(g, 0, 1.2), rate: 0.9, pan: -0.3 });
+      } else {
+        for (const p of S.ringPegs) if (ringR1 < p.d && R1 >= p.d) {
+          const g = 0.32 * (amp1 / base) * (1 - RING_LOSS * clamp(p.d / S.pegs.dmax, 0, 1)) * fade;
+          if (g > 0.06) sound('R29', { gain: clamp(g, 0, 1.2), rate: 1.06 - 0.12 * p.s, pan: pegPan(S, p) });
+        }
+        ringR1 = R1;
+      }
+      if (ringC2 !== cyc2) {
+        ringC2 = cyc2; ringR2 = R2;
+        const g = 0.5 * (amp2 / base) * fade;
+        if (g > 0.06) sound('R31', { gain: clamp(g, 0, 1.2), rate: 0.95, pan: -0.3 });
+      } else {
+        for (const p of S.ringPegs) if (ringR2 < p.d && R2 >= p.d) {
+          const g = 0.32 * (amp2 / base) * (1 - RING_LOSS * clamp(p.d / S.pegs.dmax, 0, 1)) * fade;
+          if (g > 0.06) sound('R29', { gain: clamp(g, 0, 1.2), rate: 1.06 - 0.12 * p.s, pan: pegPan(S, p) });
+        }
+        ringR2 = R2;
+      }
+      for (const b of S.bursts) {
+        const front = RING_V * (T - b.t0) - RING_BACK;
+        while (b.hit < S.burstPegs.length) {
+          const p = S.burstPegs[b.hit]; if (front < p.d) break; b.hit++;
+          const g = 0.2 * (BURST_AMP / RING_A1) * (1 - RING_LOSS * clamp(p.d / S.pegs.dmax, 0, 1)) * fade;
+          if (g > 0.06) sound('R29', { gain: clamp(g, 0, 1.2), rate: 1.06 - 0.12 * p.s, pan: pegPan(S, p) });
+        }
+      }
+      for (const w of S.waves) {
+        const front = RING_V * (T - w.t0) - WAVE_BACK;
+        while (w.hit < w.pegs.length) {
+          const e = w.pegs[w.hit]; if (front < e.wd) break; w.hit++;
+          const g = 0.34 * (WAVE_AMP / RING_A1) * (1 - RING_LOSS * clamp(e.wd / WAVE_R, 0, 1)) * fade;
+          if (g > 0.06) sound('R29', { gain: clamp(g, 0, 1.2), rate: 1.06 - 0.12 * e.q.s, pan: pegPan(S, e.q) });
+        }
+      }
+    }
     const bAmp = BURST_AMP / GAIN_RING, wAmp = WAVE_AMP / GAIN_WAVE;
     const L = state.liftBuf, list = S.pegs.list, pX = S.pegs.pX, pV = S.pegs.pV;
     const nSub = dt > 0 ? Math.max(1, Math.ceil(dt * 240)) : 0, hh = nSub ? dt / nSub : 0;
@@ -758,19 +831,25 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
   function poke(name, x) {
     if (!world.active || !name) return false;
     const S = state.active, n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
-    if (kind === 'radio') { pressButton(S, S.buttonCount % 4, false); return true; }
+    if (kind === 'radio') { pressButton(S, S.buttonCount % 4, false); sound('R09', { gain: 0.42, rate: 0.88, pan: -0.3 }); return true; }
     if (kind === 'button') { pressButton(S, n < 0 ? 0 : (n % 4), false); return true; }
     if (kind === 'peg') {
       let p = n >= 0 ? S.pegs.map[n] : null;
       if (!p) p = S.anchor;
-      S.press.push({ k: p.k, t0: T }); S.waves.push({ x: p.x, z: p.z, t0: T + WAVE_AT });
+      S.press.push({ k: p.k, t0: T }); S.waves.push({ x: p.x, z: p.z, t0: T + WAVE_AT, pegs: waveNear(S, p), hit: 0 });
+      const pan = pegPan(S, p), rate = 1.1 - 0.1 * p.s;
+      sound('R09', { gain: 0.68, rate, pan });
+      sound('R29', { gain: 0.52, rate: rate + 0.04, pan });
       return true;
     }
     if (kind === 'headphones') {
-      S.hpClicks.push(T); later(T + 0.04, () => startGlance('viewer', 0.85)); later(T + 0.12, () => { S.rockPress.push(T); }); return true;
+      S.hpClicks.push(T); sound('R12', { gain: 0.62, rate: 0.94 });
+      later(T + 0.04, () => startGlance('viewer', 0.85));
+      later(T + 0.12, () => { S.rockPress.push(T); sound('R09', { gain: 0.42, rate: 0.9, pan: -0.3 }); });
+      return true;
     }
-    if (kind === 'scarf') { S.scarfClicks.push(T); if (S.scarfClicks.length > 4) S.scarfClicks.shift(); return true; }
-    if (kind === 'ball') { S.rollClicks.push(T); if (S.rollClicks.length > 3) S.rollClicks.shift(); return true; }
+    if (kind === 'scarf') { S.scarfClicks.push(T); if (S.scarfClicks.length > 4) S.scarfClicks.shift(); sound('R12', { gain: 0.58, rate: 0.9 }); return true; }
+    if (kind === 'ball') { S.rollClicks.push(T); if (S.rollClicks.length > 3) S.rollClicks.shift(); sound('R07', { gain: 0.42, rate: 1.18 }); return true; }
     return false;
   }
 
@@ -852,6 +931,7 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
     if (!world.active || !name) return false;
     if (name === 'hero') {
       state.bounceClicks.push(T); if (state.bounceClicks.length > 3) state.bounceClicks.shift();
+      sound('R07', { gain: 0.9, rate: 0.85 });
       startGlance('viewer', 1.2); return true;
     }
     return basePoke(name, x);

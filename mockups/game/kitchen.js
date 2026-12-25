@@ -2,6 +2,7 @@
 // Сборка идёт на общем наборе миров (makeWorld), вид и вещи взяты из одобренного натюрморта chore-b.
 import * as THREE from 'three';
 import { makeWorld } from './world.js';
+import { sfx } from './sound.js';
 import { Glide, Soft, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss } from './motion.js';
 import { islands } from './cells.js';
@@ -323,26 +324,35 @@ function bake(scope, stop = []) {
       const k = Math.sign(x || 1);
       if (name === 'bag') {
         push(rig.toteRock, k * 1.4, 0.12); push(rig.toteHop, 2.2, 0.16); push(rig.toteSq, 1.7, 0.14);
-        rig.inners.forEach((b, i) => at(0.05 + i * 0.075, () => { push(b.y, 4.8, 0.44); push(b.rz, -k * (1.0 + 0.2 * i), 0.16); push(b.ry, k * 0.6, 0.10); }));
-      } else if (name === 'sock') push(rig.swing, k * 2.15, 0.35);
+        sfx.play('R12', { gain: 0.55, rate: 1.0, pan: -0.15 });
+        rig.inners.forEach((b, i) => at(0.05 + i * 0.075, () => { push(b.y, 4.8, 0.44); push(b.rz, -k * (1.0 + 0.2 * i), 0.16); push(b.ry, k * 0.6, 0.10); sfx.play('R07', { gain: 0.22 + 0.03 * i, rate: 0.95 + 0.05 * i, pan: -0.15 }); sfx.play('R29', { gain: 0.12, rate: 1.15, pan: -0.15 }); }));
+      } else if (name === 'sock') { push(rig.swing, k * 2.15, 0.35); sfx.play('R12', { gain: 0.48, rate: 1.15 }); sfx.play('R09', { gain: 0.18, rate: 1.2 }); }
       else if (name === 'trash') {
         const tok = ++binTok;
         rig.binPedal.to(0.32, 0.15); rig.binLid.to(-0.95, 0.5); rig.binJig.kick(0.5);
-        at(0.72, () => { if (tok !== binTok) return; rig.binPedal.to(0, 0.22); rig.binLid.to(0, 0.3); at(0.2, () => { if (tok === binTok) rig.binJig.kick(0.7); }); });
+        sfx.play('R08', { gain: 0.42, rate: 0.92, pan: -0.22 });
+        sfx.play('R11', { gain: 0.5, rate: 1.0, pan: -0.22 });
+        at(0.1, () => { if (tok === binTok) sfx.play('R37', { gain: 0.42, rate: 0.9, pan: -0.22 }); });
+        at(0.72, () => { if (tok !== binTok) return; rig.binPedal.to(0, 0.22); rig.binLid.to(0, 0.3); sfx.play('R11', { gain: 0.34, rate: 1.08, pan: -0.22 }); at(0.2, () => { if (tok === binTok) { rig.binJig.kick(0.7); sfx.play('R37', { gain: 0.48, rate: 0.86, pan: -0.22 }); } }); });
       } else if (name === 'plant') {
         rig.potJig.kick(k * 0.25);
-        rig.leaves.forEach((l, i) => at(0.02 * i, () => l.s.kick(2.2 + 0.5 * (i % 3))));
+        sfx.play('R07', { gain: 0.3, rate: 1.05 });
+        rig.leaves.forEach((l, i) => at(0.02 * i, () => { l.s.kick(2.2 + 0.5 * (i % 3)); sfx.play('R12', { gain: 0.18 + 0.02 * (i % 3), rate: 0.95 + 0.05 * (i % 3) }); }));
       } else if (name === 'present') {
         rig.pLid.kick(2.6); rig.pLidR.kick(k * 0.9); rig.bowR.kick(k * 2.4); rig.bowX.kick(1.6);
+        sfx.play('R07', { gain: 0.52, rate: 0.95, pan: -0.15 });
+        sfx.play('R09', { gain: 0.38, rate: 1.12, pan: -0.15 });
+        sfx.play('R12', { gain: 0.42, rate: 1.06, pan: -0.15 });
       } else if (name === 'router') {
         push(rig.ants[0].z, -3.2, 0.38); push(rig.ants[1].z, 3.2, 0.38); rig.ants.forEach((a) => push(a.x, 0.9, 0.16)); push(rig.rHop, 2.0, 0.16); push(rig.rRock, k * 0.45, 0.055);
+        sfx.play('R09', { gain: 0.58, rate: 1.05, pan: 0.2 });
         for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 5; i++) {
-          at(0.02 + pass * 0.36 + 0.065 * i, () => push(rig.energy[i], 7, 0.5));
+          at(0.02 + pass * 0.36 + 0.065 * i, () => { push(rig.energy[i], 7, 0.5); if (!pass) sfx.play('R36', { gain: 0.17, rate: 1.0, pan: 0.2 }); });
           if (pass) at(0.50 + 0.065 * i, () => rig.energy[i].to(0.55));
         }
       } else if (name === 'can') {
-        rockCan(k); spawnDrop(true);
-      } else if (name === 'tag') rig.tagSwing.kick(k * 2.4);
+        rockCan(k); spawnDrop(true); sfx.play('R08', { gain: 0.5, rate: 0.98, pan: 0.15 });
+      } else if (name === 'tag') { rig.tagSwing.kick(k * 2.4); sfx.play('R14', { gain: 0.45, rate: 1.12 }); sfx.play('R34', { gain: 0.14, rate: 1.2 }); }
       else return false;
       return true;
     },
@@ -366,11 +376,12 @@ function bake(scope, stop = []) {
   });
 
   /* ---------- время, очередь и прерывание ---------- */
-  let lt = 0, queue = [], timers = [], wgen = 0, watering = false, wateringDone = false, pouring = false, pourAcc = 0, gazeT = 1.5, droopToken = 0, binTok = 0, dropIdx = 0, lastLook = '', sqGen = 0, rockGen = 0;
+  let lt = 0, queue = [], timers = [], wgen = 0, watering = false, wateringDone = false, pouring = false, pourAcc = 0, gazeT = 1.5, droopToken = 0, binTok = 0, dropIdx = 0, lastLook = '', sqGen = 0, rockGen = 0, pourLoop = null, pourDrops = 0;
   const heroHome = V(SX + HERO.x, SY, HERO.z), tA = V(), tB = V(), tC = V();
   const at = (delay, f) => queue.push({ t: lt + Math.max(0, delay), f });
   const wait = (sec) => new Promise((r) => timers.push({ t: sec, r }));
-  const abort = () => { wgen++; queue.length = 0; for (const w of timers.splice(0)) w.r(false); watering = false; pouring = false; };
+  const stopPour = () => { if (pourLoop) { pourLoop.stop(0.15); pourLoop = null; } };
+  const abort = () => { wgen++; queue.length = 0; for (const w of timers.splice(0)) w.r(false); watering = false; pouring = false; stopPour(); };
 
   async function bump(amp) { const g = ++sqGen; if (!rig) return; let ok = await rig.sqV.to(amp, 0.5); if (!ok || g !== sqGen) return; ok = await rig.sqV.to(-amp * 0.2, 0.46); if (!ok || g !== sqGen) return; await rig.sqV.to(0, 0.46); }
   async function rockCan(k) { const g = ++rockGen; let ok = await rig.rockZ.to(0.17 * k, 0.48); if (!ok || g !== rockGen) return; ok = await rig.rockZ.to(-0.06 * k, 0.44); if (!ok || g !== rockGen) return; await rig.rockZ.to(0, 0.46); }
@@ -408,6 +419,7 @@ function bake(scope, stop = []) {
   async function waterSeq() {
     const g = ++wgen, ok = () => g === wgen && world.active;
     watering = true; wateringDone = false; pourAcc = 0.06; lookAt('can', 0.45);
+    sfx.play('R12', { gain: 0.22, rate: 0.95, pan: 0.15 });
     let ps = [rig.cx.to(2.24, 0.85), rig.cy.to(0.62, 0.85), rig.cz.to(2.1, 0.85), rig.yaw.to(0, 0.85), rig.hx.to(-0.04, 0.78), rig.hz.to(-0.04, 0.78), rig.hyaw.to(-0.05, 0.78)];
     await Promise.all(ps); if (!ok()) return;
     ps = [rig.cx.to(2.33, 0.7), rig.cy.to(0.88, 0.7), rig.cz.to(0.78, 0.7), rig.hx.to(-0.18, 1.0), rig.hz.to(-0.28, 1.0), rig.hyaw.to(-0.28, 1.0)];
@@ -415,11 +427,13 @@ function bake(scope, stop = []) {
     await Promise.all(ps); if (!ok()) return;
     ps = [rig.cx.to(1.91, 0.7), rig.cy.to(0.95, 0.7), rig.cz.to(0.86, 0.7), rig.crz.to(0.43, 0.7)];
     await Promise.all(ps); if (!ok()) return;
-    pouring = true;
+    pouring = true; stopPour(); pourLoop = sfx.loop('R23', { gain: 0.32 });
+    sfx.play('R12', { gain: 0.18, rate: 1.05, pan: 0.15 });
     rig.leaves.forEach((l, i) => at(0.15 + 0.12 * i, () => { if (ok()) l.s.to(l.up, 0.62); }));
     at(0.95, () => { if (ok()) lookAt('leaves', 0.7); });
     await wait(2.0); if (!ok()) return;
-    pouring = false;
+    pouring = false; stopPour();
+    sfx.play('R12', { gain: 0.18, rate: 0.92, pan: 0.15 });
     ps = [rig.crz.to(0, 0.7), rig.cx.to(2.33, 0.7), rig.cy.to(0.88, 0.7)];
     await Promise.all(ps); if (!ok()) return;
     at(0.1, () => { if (ok()) lookAt('can', 0.5); });
@@ -428,6 +442,7 @@ function bake(scope, stop = []) {
     ps = [rig.cx.to(CAN.x, 0.5), rig.cy.to(0, 0.5), rig.cz.to(CAN.z, 0.5), rig.yaw.to(CAN.yaw, 0.5)];
     await Promise.all(ps); if (!ok()) return;
     watering = false; wateringDone = true; lookAt('viewer', 0.65); bump(0.08); gazeT = 2.6;
+    sfx.play('R07', { gain: 0.25, rate: 1.1, pan: 0.15 });
     startDroop(40 + rnd() * 4);
   }
 
@@ -478,10 +493,14 @@ function bake(scope, stop = []) {
   async function runFlip() {
     const g = ++flipGen; tagFlipping = true;
     while (tagText !== tagWanted && g === flipGen) {
+      sfx.play('R13', { gain: 0.3, rate: 1.02 });
       await rig.flip.to(PI / 2, 0.17);
       if (g !== flipGen) return; // переворот прервали
+      sfx.play('R13', { gain: 0.22, rate: 1.14 });
       tagText = tagWanted; drawTag(tagText);
       await rig.flip.to(0, 0.2);
+      if (g !== flipGen) return;
+      sfx.play('R14', { gain: 0.28, rate: 1.06 });
     }
     if (g === flipGen) tagFlipping = false;
   }
@@ -495,9 +514,14 @@ function bake(scope, stop = []) {
   function spawnDrop(idle) {
     const tip = tC.set(-1.308, 2.103, 0).applyMatrix4(rig.canG.matrix);
     const d = rig.drops[dropIdx++ % rig.drops.length];
-    d.on = true; d.s = idle ? 1.15 : 1;
+    d.on = true; d.s = idle ? 1.15 : 1; d.pour = !idle;
     d.x = tip.x; d.y = tip.y; d.z = tip.z;
     d.vx = idle ? 0.05 : -0.2 - 0.08 * rnd(); d.vy = idle ? 0 : -0.35; d.vz = idle ? 0 : 0.05 * (rnd() - 0.5);
+  }
+  // R24: капля коснулась стола или земли горшка; у струи слышна каждая четвёртая.
+  function dropHit(d, soil) {
+    if (d.pour) { if (++pourDrops % 4) return; sfx.play('R24', { gain: soil ? 0.16 : 0.18, rate: 0.94 + 0.03 * (pourDrops % 3), pan: 0.12 }); }
+    else sfx.play('R24', { gain: soil ? 0.2 : 0.27, rate: 0.97, pan: 0.12 });
   }
 
   /* ---------- каждый кадр ---------- */
@@ -557,8 +581,8 @@ function bake(scope, stop = []) {
       if (d.on) {
         d.vy -= 7.5 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
         const dx = d.x + 0.238, dz = d.z - 0.356;
-        if (d.y < 1.6 && d.y > 1.45 && dx * dx + dz * dz < 0.44) d.on = false; // впитывается в землю горшка
-        else if (d.y < 0.03) d.on = false;
+        if (d.y < 1.6 && d.y > 1.45 && dx * dx + dz * dz < 0.44) { d.on = false; dropHit(d, true); } // впитывается в землю горшка
+        else if (d.y < 0.03) { d.on = false; dropHit(d, false); }
       }
       const s = d.on ? 0.062 * d.s : 0;
       rig.pM.makeScale(s, s * (d.on ? 1.45 : 1), s).setPosition(d.on ? d.x : 0, d.on ? d.y : -50, d.on ? d.z : 0);
@@ -589,7 +613,7 @@ function bake(scope, stop = []) {
   const basePoke = world.poke, pkRay = new THREE.Raycaster();
   world.poke = (name, x) => {
     if (!world.active || !name) return undefined;
-    if (name === 'hero') { gazeT = 2.8; hero.blink(); lookAt('viewer', 0.5); at(0.62, () => { if (watering) return; lookAt('viewer', 0.45); hero.blink(); }); return undefined; }
+    if (name === 'hero') { gazeT = 2.8; hero.blink(); lookAt('viewer', 0.5); sfx.play('R07', { gain: 0.9, rate: 0.85 }); at(0.62, () => { if (watering) return; lookAt('viewer', 0.45); hero.blink(); }); return undefined; }
     const s = TEXT[name]; if (s === undefined) { basePoke(name, x); return undefined; }
     basePoke(name, x);
     setTagText(s);

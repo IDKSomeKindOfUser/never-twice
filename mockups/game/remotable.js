@@ -7,6 +7,7 @@ import { Glide, Soft, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss } from './motion.js';
 import { islands } from './cells.js';
 import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
+import { sfx } from './sound.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
 import woodCol from './tex/wood_col.jpg';
@@ -351,6 +352,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   /* ---------- состояние и пружины ---------- */
   const cam = still(flat(stage.view('board'))), saved = { parent: null, p: V(), q: new THREE.Quaternion(), s: V(1, 1, 1) };
   let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, events = [], veil = 0, enterFresh = false, introClosed = false, gazeGoal = 'laptop', gazeSeq = 0, gazeNext = 0, autoArmed = false;
+  let sea = null, warming = false;
   const auto = { nextDoor: 0, nextAt: 0, door: -1, closeAt: 0 };
   const balance = { z: new Soft(0, 0.36, 0.35), x: new Soft(0, 0.36, 0.35) };
   const bodyYaw = new Spring(0, 0.5, 0.85), bodyPitch = new Spring(0, 0.5, 0.8), armLag = new Spring(0, 0.45, 0.9);
@@ -377,17 +379,19 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   function armAuto(at) { autoArmed = true; auto.nextAt = at + 7 + 3 * rndState(); }
   const pending = (fn, dt) => { events.push({ t: T + dt, fn, lazy: true }); events.sort((a, b) => a.t - b.t); };
 
-  function pulseHandle(d, at) { queue(at, () => { d.handleS.to(-18 * PI / 180, 0.2); }); queue(at + 0.22, () => { d.handleS.to(0, 0.28); }); }
+  const doorPan = (d) => (d.n === 0 ? -0.28 : d.n === 2 ? 0.28 : 0);
+  const doorRate = (d) => clamp(1.12 - (d.H - 2.8) * 0.15, 0.9, 1.15);
+  function pulseHandle(d, at) { queue(at, () => { d.handleS.to(-18 * PI / 180, 0.2); sfx.play('R11', { gain: 0.62, rate: doorRate(d), pan: doorPan(d) }); }); queue(at + 0.22, () => { d.handleS.to(0, 0.28); }); }
   function kickRaft(d, k = 1, at = T) { pending(() => { d.kickX.kick(k * (3.2 * PI / 180) / gainRaft); d.kickZ.kick(-k * (2.0 * PI / 180) / gainRaft); d.latch.kick(k * 0.8 / gainRaft); }, at - T + 0.15); }
   function openDoor(n, at, hold = 'manual') {
     const d = doors[n]; if (d.targetOpen) return; d.targetOpen = true; d.hold = hold;
-    pulseHandle(d, at); queue(at + 0.09, () => { if (d.targetOpen) d.goalG.to(d.openAngle, 0.30); }); // створка идёт на 78° через 90 мс, разгон мягкий
+    pulseHandle(d, at); queue(at + 0.09, () => { if (d.targetOpen) { d.goalG.to(d.openAngle, 0.30); sfx.play('R10', { gain: 0.5, rate: doorRate(d), pan: doorPan(d) }); } }); // створка идёт на 78° через 90 мс, разгон мягкий
     kickRaft(d, 1, at); queue(at + 0.03, () => setGaze('door' + n, at + 0.03));
   }
   function closeDoor(n, at) {
     const d = doors[n]; if (!d.targetOpen) return; d.targetOpen = false; d.hold = null;
-    pulseHandle(d, at); queue(at + 0.09, () => { if (!d.targetOpen) d.goalG.to(0, 0.30); });
-    const dir = Math.sign(d.spring.x) || 1; kickRaft(d, -dir, at); queue(at + 0.52, () => { d.latch.kick(0.55); d.handleS.kick(-0.8); }); // мягкая защёлка при закрытии
+    pulseHandle(d, at); queue(at + 0.09, () => { if (!d.targetOpen) { d.goalG.to(0, 0.30); sfx.play('R10', { gain: 0.56, rate: doorRate(d) * 0.94, pan: doorPan(d) }); } });
+    const dir = Math.sign(d.spring.x) || 1; kickRaft(d, -dir, at); queue(at + 0.52, () => { d.latch.kick(0.55); d.handleS.kick(-0.8); sfx.play('R11', { gain: 0.48, rate: doorRate(d) * 0.92, pan: doorPan(d) }); }); // мягкая защёлка при закрытии
     queue(at + 0.55, () => { if (gazeGoal === 'door' + n) setGaze('laptop', at + 0.55); });
   }
 
@@ -407,7 +411,9 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
       saved.parent = hero.root.parent; saved.p.copy(hero.root.position); saved.q.copy(hero.root.quaternion); saved.s.copy(hero.root.scale);
       boat.root.add(hero.root); hero.root.scale.setScalar(HERO_SCALE); hero.root.quaternion.identity();
       hero.hat.off(0.01); hero.hat.finish(); hero.squash(0);
+      if (!warming && !sea) sea = sfx.loop('R25', { gain: 0.22 });
     } else {
+      if (sea) { sea.stop(0.4); sea = null; }
       events = []; hero.arms.grow.set(0); hero.hat.off(0.01); hero.hat.finish(); hero.squash(0);
       (saved.parent ?? stage.scene).add(hero.root); hero.root.position.copy(saved.p); hero.root.quaternion.copy(saved.q); hero.root.scale.copy(saved.s);
     }
@@ -444,16 +450,18 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
     if (!api.active) { hero.look(0, 0, 0.6); return go([{ t: 1.25, p: b }], -1); }
     // Внутри мира: герой прижимает крышку 0–0.20 с, дверь закрывается 0.15–0.45, камера тем временем ныряет к стыку.
     events = [];
-    queue(0, () => { lidClose.to(0, 0.20); holdGlide.to(0, 0.15); });
+    queue(0, () => { lidClose.to(0, 0.20); holdGlide.to(0, 0.15); sfx.play('R09', { gain: 0.55, rate: 1.1, delay: 0.2 }); }); // крышка касается основания через 0.2 с
     queue(0.15, () => { for (const d of doors) { if (d.targetOpen) { closeDoor(d.n, T); auto.door = -1; } } autoArmed = true; auto.nextAt = 1e12; });
     hero.look(0.18, -0.06, 0.55);
     return go(riseKeys(cam.p, boardHero().p, q, JOINT, b, SIDE), RISE * q);
   }
   const arrive = () => { path = null; const ok = mode === 'enter' ? 'in' : 'board'; mode = ok; if (ok === 'board') hero.look(0, 0, 0.6); settle(true); };
   const boardHero = () => hero.root.parent === boat.root ? saved : { p: hero.root.position };
+  const WHOOSH = 0.52; // громкая середина «вжуха» приходится на стык
   function move(dt) {
     if (path) {
       const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam);
+      if (joint >= 0 && before < joint - WHOOSH && pt >= joint - WHOOSH) sfx.play('R03');
       if (joint >= 0 && before < joint && pt >= joint) {
         const inside = mode === 'enter'; swap(inside);
         if (inside) { T = Math.max(T, introAt); if (enterFresh) { gazeSeq++; hero.look(lookAt.laptop[0], lookAt.laptop[1], 0); } bodyYaw.set(0); bodyPitch.set(0.06); bodyYawGoal.set(0); bodyPitchGoal.set(0.06); armLag.set(0); armGoal.set(0); }
@@ -572,16 +580,16 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   }
 
   /* ---------- отклик на нажатие ---------- */
-  const waveKick = (n, peak, at = T) => { const r = rows[n]; if (!r) return; queue(at, () => r.lift.kick(peak / gainWave)); };
+  const waveKick = (n, peak, at = T, vol = 1) => { const r = rows[n]; if (!r) return; queue(at, () => { r.lift.kick(peak / gainWave); sfx.play('R12', { gain: clamp(0.3 + peak * 0.8, 0.25, 0.95) * vol, rate: clamp(1.18 - (r.H - 1.3) * 0.105, 0.88, 1.2) }); }); };
   const poke = (name, x = rndState() - 0.5) => {
     if (!api.active || !name) return false; const n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
     if (kind === 'door') { const d = doors[n < 0 ? 0 : n % 3], at = T; if (d.targetOpen) { if (auto.door === d.n) { auto.door = -1; armAuto(at); } closeDoor(d.n, at); } else { if (!autoArmed && introClosed) { /* ждём своей очереди */ } openDoor(d.n, at, 'manual'); } return true; }
-    if (kind === 'boat') { const at = T; boat.sink.kick((0.126 / gainBoat)); boat.rollK.kick(k * (6 * PI / 180) / gainBoat); boat.pitchK.kick(-k * 0.018); queue(at + 0.10, () => { balance.z.kick(-k * (6 * PI / 180) / gainBoat * 0.72); balance.x.kick(0.02); hero.kick(0.8); }); return true; } // просадка 12%, крен 6°, герой балансирует через 100 мс
-    if (kind === 'laptop') { const kick = (14 * PI / 180) / gainLid * 1.13; lidKick.kick(kick); queue(T + 0.065, () => { holdGlide.to(1, 0.16); lidKick.kick(-kick * 0.3); }); queue(T + 0.66, () => { holdGlide.to(0, 0.3); }); return true; } // крышка на 14°, лапа придерживает через 65 мс
-    if (kind === 'wave') { const i = n < 0 ? rows.length - 1 : n % rows.length, peak = 0.18 * rows[i].H; waveKick(i, peak, T); for (const j of [i - 1, i + 1]) if (j >= 0 && j < rows.length) waveKick(j, peak * 0.65, T + 0.115); return true; } // подъём 18%, соседи через 115 мс с потерей 35%
-    if (kind === 'hero') { hero.kick(2.6); setGaze('you', T); return true; }
-    if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); return true; }
-    if (kind === 'letter' || kind === 'word') { letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); return true; }
+    if (kind === 'boat') { const at = T; boat.sink.kick((0.126 / gainBoat)); boat.rollK.kick(k * (6 * PI / 180) / gainBoat); boat.pitchK.kick(-k * 0.018); sfx.play('R09', { gain: 0.72, rate: 0.92 }); sfx.play('R22', { gain: 0.55, rate: 0.95 }); queue(at + 0.10, () => { balance.z.kick(-k * (6 * PI / 180) / gainBoat * 0.72); balance.x.kick(0.02); hero.kick(0.8); sfx.play('R07', { gain: 0.45, rate: 1.0 }); }); return true; } // просадка 12%, крен 6°, герой балансирует через 100 мс
+    if (kind === 'laptop') { const kick = (14 * PI / 180) / gainLid * 1.13; lidKick.kick(kick); sfx.play('R09', { gain: 0.58, rate: 1.12 }); queue(T + 0.065, () => { holdGlide.to(1, 0.16); lidKick.kick(-kick * 0.3); sfx.play('R07', { gain: 0.42, rate: 1.08 }); }); queue(T + 0.66, () => { holdGlide.to(0, 0.3); }); return true; } // крышка на 14°, лапа придерживает через 65 мс
+    if (kind === 'wave') { const i = n < 0 ? rows.length - 1 : n % rows.length, peak = 0.18 * rows[i].H; waveKick(i, peak, T); for (const j of [i - 1, i + 1]) if (j >= 0 && j < rows.length) waveKick(j, peak * 0.65, T + 0.115, 0.65); return true; } // подъём 18%, соседи через 115 мс с потерей 35%
+    if (kind === 'hero') { hero.kick(2.6); setGaze('you', T); sfx.play('R07', { gain: 0.9, rate: 0.85 }); return true; }
+    if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { gain: 0.9 }); return true; }
+    if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); return true; }
     return false;
   };
   const ray = new THREE.Raycaster(), ball = new THREE.Sphere(), box = new THREE.Box3(), hitP = V();
@@ -609,7 +617,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
     resize() { layout(); if (mode === 'in') Object.assign(cam, still(flat(finalView()))); },
     update(dt) { move(dt); if (api.active) live(dt); else hero.update(dt); },
     render() { const c = api.camera(); stage.look(c.at, c.to, c.fov); stage.renderer.render(api.active ? scene : stage.scene, stage.camera); },
-    async warm() { await api.ready; swap(true); resetFresh(); T = 0; const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); hero.update(0); },
+    async warm() { await api.ready; warming = true; swap(true); resetFresh(); T = 0; const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); warming = false; hero.update(0); },
     probes() {
       const c = cam.p, o = { 'камера': c.slice(0, 3), 'точка взгляда': c.slice(3, 6), ...(hero.root.parent === boat.root ? hero.probes() : {}) }; if (!api.active) return o;
       o['лодка'] = boat.root.getWorldPosition(t1).toArray(); o['лодка поворот'] = boat.root.getWorldQuaternion(q1).toArray();

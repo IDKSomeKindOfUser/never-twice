@@ -22,6 +22,7 @@ import { makeUI } from './ui.js';
 import { t } from './lang.js';
 import { makePetting } from './touch.js';
 import { makeMusic } from './music.js';
+import { sfx } from './sound.js';
 
 // Клавиатурные действия внутри миров: имена для poke() и короткие подписи кнопок.
 const KEY_POKES = {
@@ -106,7 +107,7 @@ function cameraStep(dt) {
 box.onCover = (past) => { tableOn(past); if (past) { play.place(0); board.appear(); } };
 let hurry = calm, turn = 0;
 /** Доводит до конца всё, что сейчас движется. */
-const settle = () => { box.finish(); play.finish(); board.finish(); world?.finish(); sheet.finish(); dice.finish(); };
+const settle = () => sfx.skip(() => { box.finish(); play.finish(); board.finish(); world?.finish(); sheet.finish(); dice.finish(); });
 /** Запускает действие; если зритель попросил пропустить ход, сразу доводит его до конца. */
 const run = (f) => { const p = f(); if (hurry) settle(); return p; };
 const skip = () => { if (at === 'sheet') return putBack(); hurry = true; settle(); };
@@ -136,7 +137,8 @@ async function leave() {
   if (at !== 'inside') return; const my = ++turn; panel = null; ui.closeProject(); ui.setPokes(null); music.scene('board'); at = 'out'; setBusy(true);
   await run(() => world.exit({ to: stage.view('board') })); if (turn !== my) return; world = null; at = 'board'; ui.setScreen('board'); free4();
 }
-ui.on('start', start); ui.on('roll', roll); ui.on('go', (id) => go(id.replace('-', ''))); ui.on('skip', skip); ui.on('exit', leave); ui.on('sound', (on) => { if (typeof on !== 'boolean' || on !== music.on) music.toggle(); }); ui.on('again', async () => { await leave(); travel(0); });
+ui.on('start', start); ui.on('roll', roll); ui.on('go', (id) => go(id.replace('-', ''))); ui.on('skip', skip); ui.on('exit', leave); ui.on('sound', (on) => { if (typeof on !== 'boolean' || on !== music.on) music.toggle(); if (music.on) sfx.enable(); else sfx.disable(); });
+document.addEventListener('visibilitychange', () => sfx.hidden(document.hidden)); ui.on('again', async () => { await leave(); travel(0); });
 worlds.night.oncatch = (n) => ui.setNote(n < 3 ? `${n} ${t('of 3 bugs caught.')}` : t('All three caught. Good night.'));
 
 // ---- листок правил: руки подносят его к глазам, нажатие или Escape кладёт обратно
@@ -213,7 +215,7 @@ const render = () => stage.renderer.render(drawn() ? world.scene : scene, camera
 stage.render = render;
 addEventListener('resize', () => { stage.size(); for (const w of Object.values(worlds)) w.resize(); sheet.resize(); });
 const probes = () => ({ ...sheet.probes(), левая: hands.left.grip.getWorldPosition(V(0, 0, 0)).toArray(), камера: camera.position.toArray(), фигурка: hero.root.getWorldPosition(V(0, 0, 0)).toArray(), кот: cat.root.position.toArray(), рука: hands.right.grip.getWorldPosition(V(0, 0, 0)).toArray(), крышка: box.lid.getWorldPosition(V(0, 0, 0)).toArray() });
-window.game = { stage, cat, hands, box, dice, hero, board, play, worlds, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };
+window.game = { sfx, stage, cat, hands, box, dice, hero, board, play, worlds, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };
 const jump = (cell) => { box.open(hands); settle(); at = 'board'; ui.setScreen('board'); play.place(cell); cat.place(11, TOP, LANE, 0); cat.pose('sit'); };
 window.part = { stage, step, probes, render, scenes: { pet: { dur: 7, start: () => { jump(0); petCat(); } }, petLie: { dur: 7, start: () => { jump(0); cat.pose('lie'); cat.finish(); petCat(); } }, sheet: { dur: 7, start: () => { jump(0); readRules().then(() => { window.part.after = 0.9; }); } }, open: { dur: 7, start }, roll: { dur: 9, start: () => { jump(0); travel(5, [2, 3]); } }, toPrepka: { dur: 12, start: () => { jump(0); go('prepka'); } }, out: { dur: 4, start: () => { jump(islands.prepka.cell); world = worlds.prepka; world.enter({}); world.finish(); at = 'inside'; leave(); } } } };
 if (!new URLSearchParams(location.search).has('debug')) { let last = performance.now(); stage.renderer.setAnimationLoop((t) => { const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; step(dt); render(); }); }

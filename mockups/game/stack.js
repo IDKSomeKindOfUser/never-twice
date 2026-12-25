@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss, minJerk } from './motion.js';
+import { sfx } from './sound.js';
 import { cells, islands } from './cells.js';
 import {
   mat, felt, brass, ivory, oak, walnut, group, shade, mesh, box, ball, cyl, disk, ring, cord, word as feltWord,
@@ -17,6 +18,7 @@ const TAN15 = Math.tan(THREE.MathUtils.degToRad(15));
 const ITEM_NAMES = ['React', 'TypeScript', 'Next.js', 'PostgreSQL', 'Docker', 'Supabase', 'Python', 'Node.js'];
 const INITIAL = new Set([0, 1, 2, 3]);
 const WEIGHT = 0.035, SAG0 = 0.263, ACT_START = 1.2, HOP = 0.34, HOP_LEN = 1.45, RAISE = 0.32, FLY = 0.42;
+const WHOOSH = 0.52; // громкая середина «вжуха» приходится на стык
 
 const red = felt('#db462f'), blue = felt('#245998'), amber = felt('#ffba33');
 const navy = felt('#22375c'), mint = felt('#5ad4a0'), cream = felt('#fff5d8');
@@ -397,6 +399,14 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   const DRUM_IN = V(wX + 0.36 * wS, 1.5 * wS, 0.95 * wS), GRAB = V(wX + 0.38 * wS, 1.5 * wS, 1.68 * wS);
   const sagDelta = (it) => { const ln = it.line, u = (it.x - ln.left) / (ln.right - ln.left) * 2 - 1; return -(ln.sagCur - it.sagInit) * (1 - u * u); };
 
+  /* ---------- звук барабана: луп живёт, пока он крутится ---------- */
+  let drumSfx = null, warming = false;
+  const drumGain = (sp) => clamp(0.15 + sp * 0.07, 0.15, 0.5);
+  const startDrum = (gain = 0.2) => { if (!drumSfx && !warming) drumSfx = sfx.loop('R28', { gain }); };
+  const stopDrum = (fade = 0.35) => { if (drumSfx) { drumSfx.stop(fade); drumSfx = null; } };
+  const washerKnock = (gain) => sfx.play('R09', { gain, rate: clamp(1.12 - 0.14 * wS, 0.9, 1.15), pan: -0.22 });
+  const itemPan = (it) => clamp((it.x - (WIDE ? 5.7 : 4.0)) * 0.06, -0.4, 0.4);
+
   /* ---------- прыжки: ног у фигурки нет, она скачет на подставке ---------- */
   const walk = { n: 0, t: 0, x0: 0, z0: 0, x1: 0, z1: 0, x: HERO.x, z: HERO.z, y: 0 }; let leap = null;
   const hops = (x0, z0, x1, z1) => { const d = Math.hypot(x1 - x0, z1 - z0); return d < 0.05 ? 0 : Math.max(1, Math.ceil(d / HOP_LEN)); };
@@ -406,12 +416,12 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   function stepWalk(dt) {
     let inAir = 0; walk.y = 0;
     if (walk.n) {
-      const was = Math.floor(walk.t / HOP); walk.t += dt; const i = Math.floor(walk.t / HOP + 1e-6); if (i > was) hero.kick(1.5);
+      const was = Math.floor(walk.t / HOP); walk.t += dt; const i = Math.floor(walk.t / HOP + 1e-6); if (i > was) { hero.kick(1.5); sfx.play('R17', { gain: 0.47, rate: clamp(1.25 - 0.2 * HERO.s, 0.85, 1.25) }); }
       if (i >= walk.n) { walk.n = 0; walk.x = walk.x1; walk.z = walk.z1; } else {
         const u = clamp((walk.t - i * HOP - 0.05) / (HOP - 0.08), 0, 1), k = (i + u * u * (3 - 2 * u)) / walk.n; inAir = 4 * u * (1 - u); walk.y = 0.34 * inAir; walk.x = lerp(walk.x0, walk.x1, k); walk.z = lerp(walk.z0, walk.z1, k);
       }
     }
-    if (leap) { leap.t += dt; const u = leap.t / leap.up; if (u >= 2) { leap = null; hero.kick(3.2); } else { walk.y = leap.h * u * (2 - u); inAir = u > 1 ? 1.2 : 0; } }
+    if (leap) { leap.t += dt; const u = leap.t / leap.up; if (u >= 2) { const v = 2 * leap.h / leap.up; leap = null; hero.kick(3.2); sfx.play('R07', { gain: clamp(v * 0.055, 0.5, 0.9), rate: 0.9 }); } else { walk.y = leap.h * u * (2 - u); inAir = u > 1 ? 1.2 : 0; } }
     air.to(inAir).update(dt);
   }
 
@@ -452,8 +462,10 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
       saved.parent = hero.root.parent; saved.p.copy(hero.root.position); saved.q.copy(hero.root.quaternion); saved.s.copy(hero.root.scale);
       root.add(hero.root); setHeroAtHome(); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s); hero.look(0, -0.08, 0.4);
       if (freshSwap) resetVisit();
+      if (!warming) sfx.play('R12', { gain: 0.4, rate: 0.95 });
       hero.root.updateMatrixWorld(true); hero.still(); if (hero.arms.grow.x < 0.01) hero.arms.show(0.6);
     } else {
+      stopDrum(0.4);
       if (act) { // ушли посреди работы: вещь к следующему взгляду уже висит
         const it = act.it, ln = it.line; hangInstantly(it); ln.countS.set(ln.items.filter((o) => o.state === 'hung').length); ln.extra.set(0); ln.load = 0; ln.sagCur = ln.sagAt(); ln.update(ln.sagCur);
         act = null; nextAt = visitT + 1; if (nextAct >= PEND.length) idleNext = visitT + 2;
@@ -497,6 +509,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   const move = (dt) => {
     if (path) {
       const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam);
+      if (joint >= 0 && before < joint - WHOOSH && pt >= joint - WHOOSH) sfx.play('R03');
       if (joint >= 0 && before < joint && pt >= joint) { swap(mode === 'enter'); if (mode === 'exit') { hero.look(0.8, 0.35, 0); hero.look(0.3, 0.3, 0.8); hero.kick(1.6); } }
       veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.15, joint - 0.01) : 1 - ss(pt, joint + 0.01, joint + 0.19);
       if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); }
@@ -523,14 +536,14 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   function stepAction(a, dt) {
     a.t += dt; const { it, side, t } = a;
     if (once(a, 'lean', a.come - 0.12)) { pose.yaw.to(-0.42, 0.4); pose.rz.to(0.16, 0.4); reach.right.to(1, 0.42); }
-    if (once(a, 'tug', a.take)) { washer.drumV.goal = clamp(washer.drumV.goal + 1.1, -8, 8); washer.jigZ.goal = clamp(washer.jigZ.goal + 0.04, -0.22, 0.22); pose.rz.to(-0.05, 0.45); reach.left.to(1, 0.5); }
+    if (once(a, 'tug', a.take)) { washer.drumV.goal = clamp(washer.drumV.goal + 1.1, -8, 8); washer.jigZ.goal = clamp(washer.jigZ.goal + 0.04, -0.22, 0.22); pose.rz.to(-0.05, 0.45); reach.left.to(1, 0.5); washerKnock(0.72); startDrum(); }
     if (once(a, 'go', a.go)) { hopTo(a.x, a.z); pose.rz.to(0, 0.4); pose.yaw.to(side * 0.55, 0.7); }
     if (once(a, 'crouch', a.jump - 0.32)) { pose.crouch.to(0.17, 0.26); pose.yaw.to(side * SIDE, 0.4); }
     if (once(a, 'jump', a.jump)) { leapUp(a.h, a.up); pose.crouch.to(-0.12, 0.16); }
     if (once(a, 'open', a.rel - 0.12)) it.lump.to(0, 0.42);
     if (once(a, 'free', a.rel + 0.1)) { reach.left.to(0, 0.6); reach.right.to(0, 0.6); pose.crouch.to(0, 0.3); pose.yaw.to(side * 0.45, 0.8); }
-    if (once(a, 'hung', a.hung)) { it.state = 'hung'; it.line.countS.to(it.line.countS.goal + 1, 0.9); it.line.load = Math.min(0.6, it.line.load + 0.5); it.swing.goal = clamp(it.swing.goal + side * 0.2, -0.35, 0.35); it.sway.goal = clamp(it.sway.goal + 0.14, -0.2, 0.2); it.pull.goal = clamp(it.pull.goal + 0.1, -0.15, 0.15); }
-    for (const [i, p] of it.pegs.entries()) if (once(a, 'peg' + i, a.hung + 0.04 + 0.14 * i)) p.scale.to(1, 0.24);
+    if (once(a, 'hung', a.hung)) { it.state = 'hung'; it.line.countS.to(it.line.countS.goal + 1, 0.9); it.line.load = Math.min(0.6, it.line.load + 0.5); it.swing.goal = clamp(it.swing.goal + side * 0.2, -0.35, 0.35); it.sway.goal = clamp(it.sway.goal + 0.14, -0.2, 0.2); it.pull.goal = clamp(it.pull.goal + 0.1, -0.15, 0.15); sfx.play('R12', { gain: 0.58, rate: clamp(1.35 - 0.16 * it.w, 0.85, 1.25), pan: itemPan(it) }); sfx.play('R10', { gain: 0.4, rate: 1.15, pan: itemPan(it) }); }
+    for (const [i, p] of it.pegs.entries()) if (once(a, 'peg' + i, a.hung + 0.04 + 0.14 * i)) { p.scale.to(1, 0.24); sfx.play('R29', { gain: 0.42, rate: 1.06, pan: itemPan(it) }); }
     if (t < a.take) gaze(GRAB.x, GRAB.y, 0.7); else if (t < a.go + 0.2) hero.look(0, -0.1, 0.8); else if (t < a.jump - 0.4) gaze(it.x, it.homeY0 - 1, 0.7); else gaze(it.x, it.homeY0 - 0.5, 0.6);
     if (t >= a.end) {
       act = null; pose.yaw.to(0, 0.7);
@@ -589,6 +602,11 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     washer.jigX.goal *= Math.exp(-dt * 1.4); washer.jigZ.goal *= Math.exp(-dt * 1.4); washer.jigY.goal *= Math.exp(-dt * 1.6); washer.drumV.goal *= Math.exp(-dt * 1.6);
     washer.jigX.update(dt); washer.jigZ.update(dt); washer.jigY.update(dt); washer.drumV.update(dt);
     settleSpring(washer.jigX); settleSpring(washer.jigZ); settleSpring(washer.jigY); settleSpring(washer.drumV);
+    const sp = Math.abs(washer.drumV.x);
+    if (drumSfx) {
+      drumSfx.set(drumGain(sp), clamp(0.9 + sp * 0.03, 0.9, 1.15));
+      if (sp < 0.12 && Math.abs(washer.drumV.goal) < 0.08) stopDrum();
+    } else if (!warming && sp > 0.12) startDrum(drumGain(sp));
     washer.drum.rotation.z = washer.drumV.x;
     washer.body.rotation.set(washer.jigX.x, 0, washer.jigZ.x);
     washer.body.position.y = washer.jigY.x * 0.1;
@@ -623,9 +641,10 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     if (!api.active || !name) return false; const k = Math.sign(x || 1);
     if (name === 'machine') {
       washer.drumV.goal = clamp(washer.drumV.goal + k * 2.3, -8, 8); washer.jigZ.goal = clamp(washer.jigZ.goal - k * 0.09, -0.22, 0.22); washer.jigX.goal = clamp(washer.jigX.goal + 0.032, -0.09, 0.09); washer.jigY.goal = clamp(washer.jigY.goal + 0.38, -0.4, 0.65);
+      washerKnock(0.85); startDrum();
       hero.look(k * 0.12, 0.02, 1.75); return true;
     }
-    if (name === 'hero') { heroHit.goal = clamp(heroHit.goal + 0.24, -0.32, 0.38); hero.look(0.08, 0.08, 1.75); return true; }
+    if (name === 'hero') { heroHit.goal = clamp(heroHit.goal + 0.24, -0.32, 0.38); hero.look(0.08, 0.08, 1.75); sfx.play('R07', { gain: 0.9, rate: 0.85 }); return true; }
     const m = /^item(\d+)$/.exec(name);
     if (m) {
       const i = +m[1]; if (i < 0 || i >= items.length) return false; const it = items[i];
@@ -633,6 +652,10 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
         it.swing.goal = clamp(it.swing.goal + k * 0.24, -0.38, 0.38); it.sway.goal = clamp(it.sway.goal - k * 0.06, -0.2, 0.2); it.pull.goal = clamp(it.pull.goal + k * 0.08, -0.2, 0.2);
         for (const o of items) { if (o === it || !o.anchor.visible) continue; const same = o.line === it.line, dx = same ? Math.abs(o.x - it.x) : 2.4 + Math.abs(o.x - it.x) * 0.5, f = Math.exp(-dx / 1.9); o.swing.goal = clamp(o.swing.goal + k * 0.22 * f, -0.32, 0.32); }
         const other = lines[0] === it.line ? lines[1] : lines[0]; it.line.extra.load = Math.min(0.45, it.line.extra.load + 0.09); if (other) other.extra.load = Math.min(0.45, other.extra.load + 0.03);
+        const pan = itemPan(it), rate = clamp(1.35 - 0.16 * it.w, 0.85, 1.25);
+        sfx.play('R12', { gain: 0.68, rate, pan });
+        sfx.play('R29', { gain: 0.42, rate: 1.06, pan, delay: 0.03 });
+        sfx.play('R10', { gain: 0.4, rate: 1.15, pan, delay: 0.12 });
       }
       return it.name;
     }
@@ -656,6 +679,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     camera(t) { return pack(t === undefined || !path ? cam.p : path.at(t, tmpCam).p); },
     finish() {
       if (path) {
+        stopDrum(0.4);
         if (joint >= 0 && pt < joint) swap(mode === 'enter');
         pt = path.end; Object.assign(cam, still(path.K.at(-1).p)); veil = 0; const inside = mode === 'enter'; arrive();
         if (inside) finishEnterState();
@@ -667,11 +691,11 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     render() { const c = api.camera(); stage.look(c.at, c.to, c.fov); stage.renderer.render(api.active ? scene : stage.scene, stage.camera); },
     async warm() {
       await api.ready;
-      swap(true);
+      warming = true; swap(true);
       const vis = PEND.map((it) => it.anchor.visible);
       for (const it of PEND) { it.anchor.visible = true; it.anchor.position.set(it.x, it.homeY0, 0.23); it.uni.uLump.value = 0; for (const q of it.pegs) { q.clip.visible = true; q.clip.scale.setScalar(1); } }
       const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera);
-      PEND.forEach((it, i) => { it.anchor.visible = vis[i]; }); swap(false);
+      PEND.forEach((it, i) => { it.anchor.visible = vis[i]; }); swap(false); warming = false;
       hero.update(0);
     },
     probes() {

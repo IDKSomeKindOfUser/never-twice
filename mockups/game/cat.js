@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import data from './cat-data.js';
 import { EYE_R, refineCat, makeLids, makeMuzzle, shortShells } from './cat-look-parts.js';
+import { sfx } from './sound.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -276,6 +277,8 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
   const drift = (t, a) => (Math.sin(t * 0.61 + a) + Math.sin(t * 0.97 + a * 2.3) * 0.6 + Math.sin(t * 1.73 + a * 4.1) * 0.3) / 1.9; // медленный неровный шум
   const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   const FAST = 3.5, DUTY = 0.63, TURN = 1.2, WHIRL = [7.95, 11];
+  // Тихий тап подушечки: громкость от вертикальной скорости лапы
+  const pawSound = (l, landing = false) => { const hit = clamp(-(l.vl ?? 0) / 6, 0, 1); sfx.play('R19', { gain: landing ? 0.42 + 0.06 * hit : 0.26 + 0.1 * hit, rate: l.back ? 0.93 : 1.02 }); };
 
   function step(dt) {
     if (!(dt > 0)) return;
@@ -317,7 +320,8 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
         j.off = true; j.t -= PREP; j.from.copy(S.pos); j.dir = j.to.clone().sub(S.pos).setY(0); const far = j.dir.length(), dy = j.to.y - S.pos.y; if (far > 1e-3) j.dir.divideScalar(far);
         j.g = 38 * k; j.h = 0.5 * k; const top = Math.max(dy + j.h, 0) + j.arc * k + 0.07 * far; // вершина дуги над точкой толчка
         j.v = j.g * (Math.sqrt((PUSH * PUSH) / 4 + (2 * top) / j.g) - PUSH / 2); j.fly = j.v / j.g + Math.sqrt((2 * (top - dy - j.h)) / j.g); j.u = far / (PUSH / 2 + j.fly + 1 / SOFT);
-        for (const l of legs) { l.from.copy(l.foot); l.a1 = l.ang; l.l1 = l.lift; l.step = null; l.swing = false; }
+        for (const l of legs) { l.from.copy(l.foot); l.a1 = l.ang; l.l1 = l.lift; l.step = null; l.swing = false; l.land = false; }
+        if (!S.snap) sfx.play('R19', { gain: 0.3, rate: 0.98 });
       }
       if (j.off) {
         const t1 = Math.min(j.t, PUSH) / PUSH, t2 = clamp(j.t - PUSH, 0, j.fly), t3 = j.t - PUSH - j.fly, go = PUSH * (t1 ** 3 - t1 ** 4 / 2);
@@ -378,7 +382,7 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
         const tuck = home.clone().add(V(0, l.back ? 0.8 : 1.35, l.back ? lerp(-1.1, 0.7, smoothstep(f, 0.15, 0.9)) : lerp(0.75, 0.9, f)));
         const out = ease5(clamp((j.t - late - (l.back ? PUSH * 0.6 : 0)) / (l.back ? 0.26 : 0.24), 0, 1)), from = PUSH + j.fly * (l.back ? 0.56 : 0.45), till = all + (l.back ? 0.08 : 0.01), down = ease5(clamp((j.t - late - from) / (till - from), 0, 1));
         const land = home.clone().applyAxisAngle(UP, j.yaw).multiplyScalar(k).add(j.to); land.y = j.to.y + l.home.y * k;
-        l.foot.lerpVectors(l.from, world(tuck), out).lerp(land, down); l.lift = l.l1 * (1 - out); l.ang = lerp(l.a1, 0.5, out) * (1 - down); l.born = 0; l.wait = false; if (S.snap) l.foot.copy(land); continue;
+        l.foot.lerpVectors(l.from, world(tuck), out).lerp(land, down); l.lift = l.l1 * (1 - out); l.ang = lerp(l.a1, 0.5, out) * (1 - down); l.born = 0; l.wait = false; if (down >= 1 && !l.land) { l.land = true; if (!S.snap) pawSound(l, true); } if (S.snap) l.foot.copy(land); continue;
       }
       const base = world(home); base.y = y0; base.z = Math.max(base.z, brink);
       const short = !l.back && !moving && !S.snap && l.reach < home.z; if (short) { base.x -= heading.x * (home.z - l.reach) * k; base.z -= heading.z * (home.z - l.reach) * k; } // лапа встаёт только туда, куда плечо дотянется: ложась, кот переступает вперёд вслед за грудью
@@ -409,7 +413,7 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
           const roll = l.wait ? 0 : smoothstep(l.late, 0.88, 1.55) * Math.min(1, pace01 * 1.6);
           l.ang = roll * (l.back ? 0.34 : 0.28); l.lift = l.back ? roll * 0.15 * k : 0; continue;
         }
-        const g = (l.g = Math.min(1, l.g + dt / l.dur)), left = (1 - g) * l.dur, pl = l.early ? 0 : clamp((p < DUTY ? p : p - 1) + left / cyc, 0, 0.04), to = at(home, left + cyc * (DUTY / 2 - pl)); to.y = y0;
+        const g0 = l.g ?? 0, g = (l.g = Math.min(1, l.g + dt / l.dur)), left = (1 - g) * l.dur, pl = l.early ? 0 : clamp((p < DUTY ? p : p - 1) + left / cyc, 0, 0.04), to = at(home, left + cyc * (DUTY / 2 - pl)); to.y = y0;
         { const a = S.yaw + steer * left, c = Math.cos(a), s = Math.sin(a), o = V(heading.x * S.speed * left + S.pos.x, 0, heading.z * S.speed * left + S.push * left + S.pos.z), wide = side * (across(to, o, c, s) - mid), miss = Math.max(0.12 - wide, 0.2 - side * across(to, pair.swing && pair.to ? pair.to : pair.foot, c, s), Math.min(0, 0.6 - wide)); if (miss) { to.x += side * miss * k * c; to.z -= side * miss * k * s; } to.z = Math.max(to.z, brink); } // левая лапа не встаёт правее правой и далеко вбок
         // К концу маха точка касания уже неподвижна.
         if (!l.to) l.to = to;
@@ -421,7 +425,7 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
         l.lift = l.l1 * keep + (arc * (l.back ? 0.4 : 0.49) + fold * (l.back ? 0.09 : 0.24)) * big * k;
         const open = l.back ? 0 : smoothstep(g, 0.58, 0.81) * (1 - smoothstep(g, 0.81, 1));
         l.ang = l.a1 * (1 - smoothstep(g, 0, 0.35)) + (fold * (l.back ? 0.85 : 1.47) - open * 0.16) * big;
-        if (g >= 1) { l.swing = false; l.lift = l.ang = 0; l.born = p < DUTY ? p : 0; l.wait = p >= DUTY; }
+        if (g >= 1) { if (g0 < 1) pawSound(l); l.swing = false; l.lift = l.ang = 0; l.born = p < DUTY ? p : 0; l.wait = p >= DUTY; }
         continue;
       }
       // стоя: переступить, если тело ушло. Лапа из воздуха всегда доводится до стола.
@@ -430,9 +434,9 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
       if (!l.step && (air || (!moving && off > (short ? 0.6 : 0.2) * k && !(legs[(li + 2) % 4].gap > 0.05) && !(S.shown === 'stretch' && !l.back && now.y > -1.7 && legs.some((q) => q.back && !q.step && q.away > 0.2 * k)) && (l.back ? rest01 || now.y > (S.shown === 'stretch' ? -1.67 : -1.5) : rest01 || l.room > (S.shown === 'stand' ? 0.02 : S.from === 'sit' ? 0.15 : -9)) && !legs[(li + 2) % 4].step && !legs[(li + 2) % 4].swing && legs.filter((q) => q.step || q.swing).length < 2))) l.step = { t: 0, T: (S.shown === 'lie' ? 0.32 : 0.36) + (S.shown === 'stretch' ? (l.back ? 0.05 : 0.08) : S.shown === 'lie' ? 0.03 : 0.05) * Math.min(3, off / k), from: l.foot.clone(), a: l.ang, l: l.lift, v: l.vel.clone(), vl: l.vl };
       l.swing = false;
       if (l.step) {
-        const q = l.step; q.t += dt / q.T; const g = Math.min(1, q.t), keep = 1 - ease5(g), up = raise(g);
+        const q = l.step, q0 = q.t; q.t += dt / q.T; const g = Math.min(1, q.t), keep = 1 - ease5(g), up = raise(g);
         if (g < 0.6 || !q.to) q.to = base; const run = q.t * q.T * keep * keep; // лапа в воздухе сохраняет скорость, с которой её застала остановка
-        l.foot.lerpVectors(q.from, q.to, carry(g)).addScaledVector(q.v, run); l.lift = Math.max(0, q.l * keep + q.vl * run) + up * Math.min(planted && l.back ? 0.16 : l.back ? lerp(0.12, 0.34, smoothstep(now.y, -1.4, -0.6)) : 0.44, (l.back ? 0.06 : 0.16) + (q.from.distanceTo(q.to) / k) * 0.16) * k; l.ang = q.a * keep + up * 0.35; if (g >= 1) { l.step = null; l.lift = l.ang = 0; l.born = p < DUTY ? p : 0; l.wait = p >= DUTY; }
+        l.foot.lerpVectors(q.from, q.to, carry(g)).addScaledVector(q.v, run); l.lift = Math.max(0, q.l * keep + q.vl * run) + up * Math.min(planted && l.back ? 0.16 : l.back ? lerp(0.12, 0.34, smoothstep(now.y, -1.4, -0.6)) : 0.44, (l.back ? 0.06 : 0.16) + (q.from.distanceTo(q.to) / k) * 0.16) * k; l.ang = q.a * keep + up * 0.35; if (g >= 1) { if (q0 < 1) pawSound(l); l.step = null; l.lift = l.ang = 0; l.born = p < DUTY ? p : 0; l.wait = p >= DUTY; }
       } else { const e = Math.exp(-14 * dt); l.lift *= e; l.ang *= e; }
     }
     for (const l of legs) { const inv = 1 / dt; l.vel.copy(l.foot).sub(l.was).multiplyScalar(inv); l.vl = (l.lift - l.lw) * inv; l.was.copy(l.foot); l.lw = l.lift; if (S.snap) { l.vel.set(0, 0, 0); l.vl = 0; } }

@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Spring, clamp } from './motion.js';
+import { sfx } from './sound.js';
 import boucleCol from './assets/hero-boucle.jpg';
 import boucleNor from './assets/hero-boucle-n.jpg';
 import woodCol from './assets/hero-wood.jpg';
@@ -193,7 +194,7 @@ export function makeHero({ phone = false } = {}) {
     if (mode === 'none') return;
     if (mode === 'fall') {
       if (push > 0) { const d = Math.min(push, dt * 60); push -= d; vy = Math.min(6, vy + d + 15 * dt); } vy -= 15 * dt; y += vy * dt; spin *= Math.exp(-dt * 3.2);
-      if (y <= 0 && vy < 0 && push <= 0) { const hit = -vy; y = 0; hits++; wob.kick(hit * 0.55); soft.kick(hit * 1.5); tiltX.kick((rnd() - 0.4) * hit * 0.8); tiltZ.kick((rnd() - 0.6) * hit * 0.9); vy = hit * 0.36; if (vy < 0.35 || hits > 3) { vy = 0; mode = 'on'; hatEnd(true); } }
+      if (y <= 0 && vy < 0 && push <= 0) { const hit = -vy; y = 0; hits++; if (hit > 0.8) sfx.play('R07', { gain: Math.min(0.8, hit * 0.16), rate: 1.25 }); wob.kick(hit * 0.55); soft.kick(hit * 1.5); tiltX.kick((rnd() - 0.4) * hit * 0.8); tiltZ.kick((rnd() - 0.6) * hit * 0.9); vy = hit * 0.36; if (vy < 0.35 || hits > 3) { vy = 0; mode = 'on'; hatEnd(true); } }
     } else if (mode === 'off') { y = hy.update(dt); vy = hy.v; if (mode === 'none') return; } else spin *= Math.exp(-dt * 3.2);
     tiltX.to(mode === 'off' ? -0.15 : -nod * 0.05); if (mode !== 'off') tiltZ.to(-sway * 0.05);
     H.g.position.set(seat.x, seat.y + y, seat.z); H.g.rotation.set(tiltX.update(dt), spin, REST + tiltZ.update(dt), 'ZXY'); const s = clamp(soft.update(dt), -0.35, 0.35); H.puff.scale.set(1 + s * 0.45, 1 - s, 1 + s * 0.45);

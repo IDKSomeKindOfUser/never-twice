@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { clamp, lerp, minJerk, ss, track } from './motion.js';
 import { Glide, Grip, HAND, POSES, aim, pack } from './hands.js';
+import { sfx } from './sound.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = THREE.Quaternion;
 
 /* ---------- кот ---------- */
+const STRAIGHT = -0.2, CUPPED = 0.6, NEIGHBOUR = 0.13; // сгибы пальцев на шерсти: самый прямой, самый согнутый, наибольшая разница соседних
 const BEAT = 2.2; // одно поглаживание: вдоль шерсти с нажимом и назад чуть над ней
 const ALONG = track([[0, 0], [0.1, 0], [1.4, 1], [BEAT, 0]]), LIFT = track([[0, 0], [1.3, 0], [1.72, 1], [BEAT, 0]]);
 const SIDE = [[3.3, 2.75], [3.2, 2.55], [3.08, 2.35], [2.9, 2.05], [2.62, 1.75]], BACK = [2.0, 1.5, 1, 0.5, 0, -0.5, -1, -1.5]; // [y, z] сбоку на шее и z вдоль хребта, в осях исходной модели
@@ -83,24 +85,28 @@ export function makePetting({ hands, cat }) {
   const live = pelt.paths.back.map(() => V(0, 0, 0)), top = V(0, 0, 0), nn = V(0, 0, 0), line = { back: live, side: SIDE.map(() => V(0, 0, 0)) }, curves = { back: new THREE.CatmullRomCurve3(line.back, false, 'centripetal'), side: new THREE.CatmullRomCurve3(line.side, false, 'centripetal') };
   const at = V(0, 0, 0), n = V(0, 0, 0), fin = V(0, 0, 0), off = V(0, 0, 0), a = V(0, 0, 0), b = V(0, 0, 0), q = new Q(), qOff = new Q(), out = { pos: V(0, 0, 0), quat: new Q() }, elbow = V(0, 0, 0), fing = pack(POSES.stroke), pads = Array.from({ length: 6 }, () => ({ p: V(0, 0, 0), n: V(0, 1, 0), r: 1 }));
   let hand = null, palm = null, way = 'back', side = 1, clock = 0, left = 0, leaving = false, done = null, owns = false, dts = 1 / 60;
+  let purr = null, purrGain = 0, purrRate = 1, purrFade = null, purrFrom = 0;
   const facing = () => Math.cos(cat.state.yaw) > 0.35 && cat.state.mode !== 'lie' && cat.state.shown !== 'lie';
   function read(full) { pelt.update(full); pelt.vertex(pelt.head, top, nn); pelt.paths.back.forEach((i, k) => pelt.vertex(i, live[k], nn)); if (hand && way === 'side') pelt.paths[side > 0 ? 'right' : 'left'].forEach((i, k) => pelt.vertex(i, line.side[k], nn)); }
   /** Место и поворот запястья в этом кадре и сгибы пальцев: ладонь лежит на шерсти, пальцы повторяют форму кота. */
   function spot() {
-    const s = hand.side, k = reach.x[0], u = lerp(way === 'side' ? 0.02 : 0.1, way === 'side' ? 0.98 : 0.85, ALONG(clock)), lift = LIFT(clock);
+    const s = hand.side, k = reach.x[0];
+    // пальцы смотрят к голове: ладонь ложится дальше по спине, чтобы они не упирались в затылок
+    const ahead = way === 'side' ? 0 : Math.max(0, a.copy(live[0]).sub(live[live.length - 1]).normalize().dot(b.set(-s * 0.85, 0.05, -0.55).normalize()));
+    const u = lerp(way === 'side' ? 0.02 : 0.1 + 0.32 * ahead, way === 'side' ? 0.98 : 0.85, ALONG(clock)), lift = LIFT(clock);
     curves[way].getPoint(u, at); pelt.focus(at, 8.5); const g0 = pelt.gap(at.x, at.y, at.z, 2, true); n.copy(pelt.normal); const rest = 0.18 + 0.3 * pelt.len; at.addScaledVector(n, rest - g0);
     // пальцы смотрят от зрителя вдоль шкуры, а у лежащего кота поперёк спины: предплечье идёт сбоку и не закрывает голову
     fin.copy(way === 'side' ? a.set(-s * 0.16, 0.5, -0.98) : a.set(-s * 0.85, 0.05, -0.55)).normalize(); fin.addScaledVector(n, -fin.dot(n)).normalize(); q.copy(aim(fin, a.copy(n).negate())); b.copy(palm.center).applyQuaternion(q); at.sub(b);
     if (way === 'side') off.set(s * 34, 14, 30); else off.set(s * 44, 13, 14); qOff.copy(aim(a.set(-s * 0.5, 0.15, -0.85), b.set(-s * 0.5, -0.8, 0)));
     // касание: ладонь выше шкуры в каждой своей точке, пальцы по форме кота
     out.pos.copy(at); out.quat.copy(q); pelt.focus(a.copy(palm.center).applyQuaternion(q).add(at), 11); let low; const R = palm.rigid, push = (x, y, z) => { a.set(x, y, z).applyQuaternion(q).add(out.pos); const g = pelt.gap(a.x, a.y, a.z); if (g < low) low = g; };
-    for (let j = 0; j < 3; j++) { low = 9; for (let i = 0; i < R.length; i += 3) push(R[i], R[i + 1], R[i + 2]); for (let i = 0; i < 5; i++) palm.each(i, i < 4 ? -0.35 : -0.65, push); const d = SKIN - low; if (d < -0.3) break; out.pos.addScaledVector(n, (d + Math.hypot(d, 0.05)) / 2); }
+    for (let j = 0; j < 3; j++) { low = 9; for (let i = 0; i < R.length; i += 3) push(R[i], R[i + 1], R[i + 2]); for (let i = 0; i < 5; i++) palm.each(i, i < 4 ? STRAIGHT : -0.65, push); const d = SKIN - low; if (d < -0.3) break; out.pos.addScaledVector(n, (d + Math.hypot(d, 0.05)) / 2); }
     const e = clamp(k, 0, 1), m = 1 - e; solve(e, lift);
     // подход по дуге: сначала место над шерстью, потом вниз по нормали уже готовой ладонью
     at.copy(out.pos); b.copy(at).addScaledVector(n, way === 'side' ? 6 : 7.5); if (way === 'back') b.add(a.set(s * 7, 3, -10)); out.pos.copy(off).multiplyScalar(m * m).addScaledVector(b, 2 * m * e).addScaledVector(at, e * e).addScaledVector(n, 0.75 * lift); out.quat.copy(qOff).slerp(q, ss(e, 0.05, 0.6)); return out;
   }
   function solve(e, lift) {
-    const gap = (i, t) => { let m = 9; palm.each(i, t, (x, y, z) => { a.set(x, y, z).applyQuaternion(out.quat).add(out.pos); const g = pelt.gap(a.x, a.y, a.z); if (g < m) m = g; }); return m; }, on = ss(e, 0.6, 0.98) * (1 - 0.8 * lift), w = palm.fresh ? 1e3 : 16;
+    const gap = (i, t) => { let m = 9; palm.each(i, t, (x, y, z) => { a.set(x, y, z).applyQuaternion(out.quat).add(out.pos); const g = pelt.gap(a.x, a.y, a.z); if (g < m) m = g; }); return m; }, on = ss(e, 0.6, 0.98) * (1 - 0.8 * lift), w = palm.fresh ? 1e3 : 16, tops = palm.tops ??= new Float64Array(5);
     for (let i = 0; i < 5; i++) {
       const skin = SKIN + (i > 3 ? 0.14 : i > 2 ? 0.12 : 0); let top = 0.95; {
         const mid = b.set(0, 0, 0); let c = 0; palm.each(i, palm.t[i], (x, y, z) => { mid.x += x; mid.y += y; mid.z += z; c++; }); pelt.focus(mid.multiplyScalar(1 / c).applyQuaternion(out.quat).add(out.pos), 5.2);
@@ -109,7 +115,12 @@ export function makePetting({ hands, cat }) {
           const m = lo + (hi - lo) * gl / (gl - gh), g = gap(i, m) - skin; top = g < 0 ? lo + (m - lo) * gl / (gl - g) : m + (hi - m) * g / (g - gh); break;
         }
       }
-      const goal = Math.min(top, lerp(Math.min(top, 0) - 0.12, Math.min(top, i < 4 ? 0.75 : 0.5), on)), k = Math.exp(-w * dts), d = palm.t[i] - goal, c = palm.v[i] + w * d; palm.t[i] = goal + (d + c * dts) * k; palm.v[i] = (palm.v[i] - w * c * dts) * k; if (palm.t[i] > top) { palm.t[i] = top; if (palm.v[i] > 0) palm.v[i] = 0; }
+      tops[i] = top;
+    }
+    for (let i = 0; i < 5; i++) {
+      // пальцы держатся вместе: упёрся один, выпрямляются и соседи; без опоры палец не поджимается один
+      let top = tops[i]; if (i < 4) { for (let j = 0; j < 4; j++) top = Math.min(top, tops[j] + NEIGHBOUR * Math.abs(i - j)); top = clamp(top, STRAIGHT, CUPPED); }
+      const goal = Math.min(top, lerp(Math.min(top, 0) - 0.12, Math.min(top, i < 4 ? CUPPED : 0.5), on)), hurry = palm.t[i] > top ? Math.max(w, 26) : w, k = Math.exp(-hurry * dts), d = palm.t[i] - goal, c = palm.v[i] + hurry * d; palm.t[i] = goal + (d + c * dts) * k; palm.v[i] = (palm.v[i] - hurry * c * dts) * k;
       const [x, y] = palm.curl(i, palm.t[i]); fing[i * 2] = x; fing[i * 2 + 1] = y;
     }
     palm.fresh = false; fing[10] = TURN; fing[11] = SPREAD; fing[12] = 0; fing[13] = 0.04; fing[14] = 1;
@@ -120,6 +131,21 @@ export function makePetting({ hands, cat }) {
   }
   const over = (ok) => { const f = done, h = hand; done = null; hand = null; if (h) { cat.pet({ level: 0 }); cat.palm?.(pads, 0); h.elbow = null; if (owns) h.park(); } stay.set([0]); owns = false; f?.(ok); };
   const press = () => { hand.fing.set(fing); };
+  // Мурчание: громкость по силе нажима, при конце или обрыве гаснет за секунду
+  function purrStep(dt, press) {
+    if (!purr && press > 0.05) { purrGain = 0.15 + 0.3 * press; purrRate = 0.97 + 0.04 * press; purr = sfx.loop('R18', { gain: purrGain, rate: purrRate }); purrFade = null; return; }
+    if (!purr) return;
+    if (press > 0.05) {
+      const g = 0.15 + 0.3 * press, r = 0.97 + 0.04 * press; purrFade = null;
+      if (Math.abs(g - purrGain) > 0.008 || Math.abs(r - purrRate) > 0.004) { purrGain = g; purrRate = r; purr.set(g, r); }
+    } else {
+      if (purrFade === null) { purrFade = 1; purrFrom = purrGain; }
+      purrFade -= dt;
+      if (purrFade <= 0) { purr.stop(0.12); purr = null; purrGain = 0; purrFade = null; }
+      else { const g = purrFrom * purrFade; if (Math.abs(g - purrGain) > 0.004) { purrGain = g; purr.set(g, purrRate); } }
+    }
+  }
+  const purrOff = () => { if (purr) { purr.stop(0.12); purr = null; purrGain = 0; purrFade = null; } };
   return {
     /** Погладить. Повторный вызов продлевает. Обещание: true, рука погладила и ушла. */
     pet() {
@@ -132,18 +158,18 @@ export function makePetting({ hands, cat }) {
     release() { if (hand && !leaving) { leaving = true; left = 0; reach.to([0], 0.9); stay.to([0], 0.35); cat.pet({ level: 0 }); } },
     /** Рука нужна другому делу: отдать её с того места, где она есть. */
     drop() { this.release(); }, // кто возьмёт руку, прервёт наше движение, и over() вызовется сам; не нужна никому, уйдёт плавно
-    finish() { if (hand) over(true); lean.set([0]); },
+    finish() { purrOff(); if (hand) over(true); lean.set([0]); },
     update(dt) {
       lean.update(dt); const want = hand && !leaving ? 1 : 0; if (lean.goal[0] !== want) lean.to([want], want ? 1.1 : 1.3);
-      if (!hand) { if (lean.x[0]) read(false); return; } dts = dt; read(true); reach.update(dt); stay.update(dt); const k = reach.x[0];
+      if (!hand) { purrStep(dt, 0); if (lean.x[0]) read(false); return; } dts = dt; read(true); reach.update(dt); stay.update(dt); const k = reach.x[0]; let purrPress = 0;
       if (!leaving) {
         if (k > 0.8 && !hand.touching) { hand.touching = true; stay.to([1], 0.4); }
-        if (k > 0.985) { clock += dt; if (clock >= BEAT) { clock -= BEAT; if (--left <= 0) { clock = 0; this.release(); } } }
-        const press = ss(k, 0.9, 1) * (1 - 0.6 * LIFT(clock)); if (!leaving) cat.pet({ level: Math.max(0.001, press), side: hand.side * Math.sign(Math.cos(cat.state.yaw) || 1) });
-      } else if (k < 0.004) { hand.touching = false; over(true); return; }
+        if (k > 0.985) { const was = clock; clock += dt; if (clock >= BEAT) { clock -= BEAT; if (--left <= 0) { clock = 0; this.release(); } } if (!leaving && was < 0.1 && clock >= 0.1) sfx.play('R12', { gain: 0.42, rate: 1, pan: hand.side * 0.22 }); }
+        const press = ss(k, 0.9, 1) * (1 - 0.6 * LIFT(clock)); if (!leaving) cat.pet({ level: Math.max(0.001, press), side: hand.side * Math.sign(Math.cos(cat.state.yaw) || 1) }); if (!leaving) purrPress = press;
+      } else if (k < 0.004) { purrStep(dt, 0); hand.touching = false; over(true); return; }
       // предплечье приходит со стороны зрителя и не ложится на кота
       if (way === 'side') elbow.set(hand.side * 0.75, -0.12, 0.8); else elbow.set(hand.side * 0.9, 0.36, 0.42); hand.elbow = (hand.reachElbow ??= V(0, 0, 0)).copy(elbow.normalize().multiplyScalar(24)).add(out.pos);
-      if (leaving) hand.touching = false; press();
+      if (leaving) hand.touching = false; press(); purrStep(dt, purrPress);
     },
     /** 0…1: насколько рука у кота, по ней камера подаётся ближе. */ get near() { return lean.x[0]; }, get head() { return top; },
     get busy() { return !!hand; }, get spine() { return live; }, pelt, palms,

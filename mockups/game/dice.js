@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { sfx } from './sound.js';
 
 export const HALF = 0.825, TOP = -0.4, BOARD_TOP = 0.2, GRAVITY = 170, H = 1 / 240;
 const ROUND = 0.23, CORE = HALF - ROUND;
@@ -162,6 +163,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   const recP = [new Float32Array((MAX_STEPS + 1) * 3), new Float32Array((MAX_STEPS + 1) * 3)];
   const recQ = [new Float32Array((MAX_STEPS + 1) * 4), new Float32Array((MAX_STEPS + 1) * 4)];
   let mode = 'rest', frames = 0, dur = 0, playT = 0, pending = null, resolvePlay = null;
+  let impacts = [], impactAt = 0; const r16 = [];
   let acceptedOk = true, acceptedTries = 1, attemptLimit = ATTEMPTS;
   const flatEnd = [new THREE.Quaternion(), new THREE.Quaternion()], deltaEnd = [new THREE.Quaternion(), new THREE.Quaternion()];
   const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _p2 = new THREE.Vector3();
@@ -254,6 +256,62 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   function begin(plan) { if (mode === 'play') endPlayback(); search = { plan, run: attempts(clonePlan(plan)), out: null }; const run = search.run, me = search; search.run = { next: () => (me.out ??= ((o) => (o.done ? o : null))(run.next())) ?? { done: false } }; }
   function think() { search?.run.next(); }
 
+  /** Контакты из записи: скачки скорости тел и сближение кубиков (после prepare, до выпуска). */
+  function scanImpacts(last) {
+    const raw = [], gap = new Float32Array(last + 1), pa = [0, 0, 0], pb = [0, 0, 0], qa = [0, 0, 0, 0], qb = [0, 0, 0, 0];
+    for (let s = 0; s <= last; s++) {
+      const o = s * 3, r = s * 4;
+      for (let k = 0; k < 3; k++) { pa[k] = recP[0][o + k]; pb[k] = recP[1][o + k]; }
+      for (let k = 0; k < 4; k++) { qa[k] = recQ[0][r + k]; qb[k] = recQ[1][r + k]; }
+      gap[s] = satGap(pa, qa, pb, qb);
+    }
+    for (let i = 0; i < 2; i++) {
+      const P = recP[i];
+      for (let s = 1; s < last; s++) {
+        const a = (s - 1) * 3, b = s * 3, c = (s + 1) * 3;
+        const vpx = (P[b] - P[a]) / H, vpy = (P[b + 1] - P[a + 1]) / H, vpz = (P[b + 2] - P[a + 2]) / H;
+        const vnx = (P[c] - P[b]) / H, vny = (P[c + 1] - P[b + 1]) / H, vnz = (P[c + 2] - P[b + 2]) / H;
+        const dxz = Math.hypot(vnx - vpx, vnz - vpz), vy = vny - vpy, speed = -vpy;
+        const hitV = speed > 3.2 && vy > 4, hitH = !hitV && Math.hypot(vpx, vpz) > 2.5 && dxz > 4.5;
+        if (!hitV && !hitH) continue;
+        const x = P[b], y = P[b + 1], z = P[b + 2], board = x > BOARD.x0 && x < BOARD.x1 && z > BOARD.z0 && z < BOARD.z1;
+        const floor = board ? BOARD_TOP : TOP, nearFloor = Math.abs(y - (floor + HALF)) < 0.6;
+        raw.push({ t: s * H, speed: hitV ? Math.max(speed, vy * 0.5) : Math.hypot(vpx, vpz), kind: hitV && nearFloor ? 'floor' : hitH ? 'wall' : 'die', pan: clamp((x - 10) / 60, -0.35, 0.35) });
+      }
+    }
+    for (let s = 1; s < last; s++) {
+      if (!(gap[s] < 0.02 && gap[s] <= gap[s - 1] && gap[s] <= gap[s + 1])) continue;
+      const a = (s - 1) * 3, b = s * 3;
+      const rel = Math.hypot((recP[0][b] - recP[0][a] - recP[1][b] + recP[1][a]) / H, (recP[0][b + 1] - recP[0][a + 1] - recP[1][b + 1] + recP[1][a + 1]) / H, (recP[0][b + 2] - recP[0][a + 2] - recP[1][b + 2] + recP[1][a + 2]) / H);
+      if (rel > 3) raw.push({ t: s * H, speed: rel, kind: 'die', pan: clamp(((recP[0][b] + recP[1][b]) * 0.5 - 10) / 60, -0.35, 0.35) });
+    }
+    raw.sort((x, y) => x.t - y.t);
+    const out = [];
+    for (const e of raw) {
+      const p = out[out.length - 1];
+      if (p && e.t - p.t < 0.015) {
+        if (e.kind === 'floor') p.kind = e.kind;
+        if (e.speed > p.speed) p.speed = e.speed;
+        p.pan = (p.pan + e.pan) * 0.5;
+      } else out.push({ ...e });
+    }
+    return out;
+  }
+  /** Один удар R16 по событию записи; не больше 14 в скользящую секунду. */
+  function canPlayR16(t) {
+    while (r16.length && t - r16[0] >= 1) r16.shift();
+    if (r16.length >= 14) return false;
+    r16.push(t); return true;
+  }
+  function hitR16(ev) {
+    if (!canPlayR16(ev.t)) return;
+    const gain = clamp(0.22 + ev.speed * 0.024, 0.28, 0.95);
+    sfx.play('R16', { gain, rate: ev.kind === 'die' ? 1.08 : 1, pan: ev.pan });
+  }
+  function emitImpacts(a, b) {
+    while (impactAt < impacts.length && impacts[impactAt].t <= b) hitR16(impacts[impactAt++]);
+  }
+
   /** Подготовка броска: считаем весь полёт наперёд, подбираем доворот и при нужде — вариант скоростей. */
   function prepare(values, plan) {
     if (mode === 'play') endPlayback();
@@ -262,6 +320,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
     let out; do out = job.next(); while (!out.done);
     const { acc, res, k } = out.value;
     const endIdx = res.idx;
+    impacts = scanImpacts(endIdx); impactAt = 0; r16.length = 0;
     frames = endIdx + 1; dur = endIdx * H; acceptedOk = res.ok; acceptedTries = res.ok ? k + 1 : attemptLimit;
     for (let i = 0; i < 2; i++) {
       poseFromRec(i, endIdx, _p, _q1);
@@ -324,7 +383,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
 
   function endPlayback() {
     if (mode !== 'play') return;
-    applyPose(dur); mode = 'rest';
+    applyPose(dur); mode = 'rest'; impacts = []; impactAt = 0;
     const vals = topValues(), res = resolvePlay; pending = null; resolvePlay = null;
     if (res) res(vals);
   }
@@ -332,7 +391,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   /** Покой: оба кубика лежат на столе справа от поля с заданными числами сверху. */
   function rest(values) {
     if (mode === 'play') endPlayback();
-    search = null; frames = 0; dur = 0; playT = 0; mode = 'rest';
+    search = null; frames = 0; dur = 0; playT = 0; mode = 'rest'; impacts = []; impactAt = 0;
     for (let i = 0; i < 2; i++) {
       const r = REST[i], q = new THREE.Quaternion().setFromAxisAngle(AY, r.yaw), p = V3(r.x, TOP + HALF, r.z);
       innerFor(q, values[i], dice[i].children[0].quaternion);
@@ -354,15 +413,20 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   function release() {
     if (mode === 'play' && pending) return pending;
     if (!frames) return Promise.resolve(topValues());
-    mode = 'play'; playT = 0; applyPose(0);
+    mode = 'play'; playT = 0; impactAt = 0; r16.length = 0; applyPose(0);
     pending = new Promise((res) => { resolvePlay = res; });
     return pending;
   }
 
   function update(dt) {
     if (mode === 'play') {
+      const a = playT;
       playT += Math.max(0, dt);
-      if (playT >= dur) endPlayback(); else applyPose(playT);
+      if (playT >= dur) {
+        emitImpacts(a, dur);
+        if (canPlayR16(dur)) sfx.play('R16', { gain: 0.3, rate: 0.95 });
+        endPlayback();
+      } else { emitImpacts(a, playT); applyPose(playT); }
     }
     shadows();
   }

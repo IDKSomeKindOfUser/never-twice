@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { track, clamp } from './motion.js';
 import { islands } from './cells.js';
 import { lang } from './lang.js';
+import { sfx } from './sound.js';
 import bin from './assets/board.bin';
 import fieldCol from './assets/board-field.webp';
 import fieldNor from './assets/board-field-n.webp';
@@ -147,6 +148,7 @@ export async function makeBoard({ stage, phone = stage.phone }) {
   const std = { map: ac, normalMap: an, normalScale: new THREE.Vector2(1, -1), roughnessMap: orm, metalnessMap: orm, roughness: 1, metalness: 1, color: new THREE.Color(0.68, 0.65, 0.66) };
   const softMat = new THREE.MeshPhysicalMaterial({ ...std, sheen: 0.12, sheenRoughness: 0.55, sheenColor: '#d8c4a0', specularIntensity: 0.3 }), hardMat = new THREE.MeshStandardMaterial({ ...std, envMapIntensity: 1.4 });
   const SOFT = new Set(['tree', 'mount', 'yurt']);
+  const panOf = (it) => clamp(it.v.pos[0] / 30, -0.4, 0.4);
   const batches = {};
   for (const [key, mat, match] of [['soft', softMat, true], ['hard', hardMat, false]]) {
     const list = Object.values(head.props).filter((v) => SOFT.has(v.kind) === match && v.kind !== 'rules');
@@ -214,13 +216,23 @@ export async function makeBoard({ stage, phone = stage.phone }) {
   for (const it of items) if (it.parts.top) Object.assign(it.parts.top.userData, { x: it.parts.top.position.x, y: it.parts.top.position.y });
 
   // ---- появление
-  let rising = null;
-  function pose(it, t) {
+  let rising = null, riseSndAt = -1;
+  function landSnd(it, t) {
+    // волна появления: не больше ~14 одиночных в секунду, колода звучит всегда
+    if (it.kind !== 'deck' && t - riseSndAt < 0.07) return;
+    riseSndAt = t; const pan = panOf(it);
+    if (SOFT.has(it.kind)) sfx.play('R07', { gain: it.kind === 'mount' ? 0.55 : 0.45, rate: it.kind === 'mount' ? 0.85 : it.kind === 'yurt' ? 0.95 : 1.12, pan });
+    else if (it.kind === 'deck') sfx.play('R14', { gain: 0.5, rate: 1, pan });
+    else if (it.kind === 'rules') sfx.play('R13', { gain: 0.45, rate: 1, pan });
+    else sfx.play('R09', { gain: 0.55, rate: it.kind === 'clock' || it.kind === 'door' || it.kind === 'washer' ? 0.9 : it.kind === 'spool' || it.kind === 'phones' ? 1.15 : 1.02, pan });
+  }
+  function pose(it, t, mute = false) {
     const u = clamp(t - it.delay, 0, RISE), on = t > it.delay;
     const k = riseXZ(u), h = riseY(u);
     it.lift.visible = on;
     it.lift.scale.set(Math.max(1e-3, k), Math.max(1e-3, h), Math.max(1e-3, k));
     it.lift.rotation.x = (LIE[it.kind] ?? 0) * riseTilt(u);
+    if (u >= RISE && !it.landed) { it.landed = true; if (!mute) landSnd(it, t); }
   }
   const END = Math.max(...items.map((i) => i.delay)) + RISE;
   function sync() {
@@ -231,13 +243,14 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     if (rising) return rising.promise;
     let done; const promise = new Promise((r) => { done = r; });
     rising = { t: 0, done, promise };
-    for (const it of items) pose(it, 0);
+    for (const it of items) { it.landed = false; pose(it, 0); }
+    riseSndAt = -1;
     sync();
     return promise;
   }
   function endRise() {
     if (!rising) return;
-    for (const it of items) pose(it, END + 1);
+    for (const it of items) pose(it, END + 1, true);
     rising.done(true); rising = null;
   }
 
@@ -256,19 +269,19 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     if (!it) return false;
     const n = it.pokes++, side = n % 2 ? -1 : 1, k = 1 + 0.16 * (rnd() - 0.5), o = it.o;
     switch (it.kind) {
-      case 'tree': o.a.push(-0.045 * side * k, 0.16); o.a.push(0.2 * side * k, 0.2, 0.11); o.c.push(0.07 * k, 0.2, 0.15); break;
-      case 'door': o.a.push(-0.08, 0.16); o.a.push(0.8 * k, 0.26, 0.1); o.c.push(0.012 * side, 0.18, 0.2); break;
-      case 'washer': it.torque.push(10 * k, 0.6); o.c.push(0.025 * side, 0.2, 0.06); break;
-      case 'pot': o.a.push(-0.03 * side, 0.18); o.a.push(0.13 * side * k, 0.22, 0.12); o.c.push(0.05 * k, 0.22, 0.2); o.d.push(0.09 * side, 0.22, 0.24); break;
-      case 'yurt': o.a.push(0.11 * k, 0.18); o.a.push(-0.06, 0.18, 0.2); o.c.push(0.03 * side, 0.2, 0.1); break;
-      case 'phones': o.a.push(-0.05 * side, 0.18); o.a.push(0.24 * side * k, 0.24, 0.12); break;
-      case 'clock': o.a.push(0.12 * k, 0.22); break;
-      case 'laptop': o.a.push(-0.08, 0.16); o.a.push(0.36 * k, 0.22, 0.11); o.c.push(0.02, 0.2, 0.18); break;
-      case 'deck': o.a.push(-0.06, 0.16); o.a.push(0.7 * side * k, 0.3, 0.1); break;
-      case 'mount': o.a.push(0.06 * k, 0.18); break;
-      case 'finishbox': o.a.push(-0.03 * side, 0.18); o.a.push(0.14 * side * k, 0.2, 0.11); break;
-      case 'spool': o.a.push(0.13 * side * k, 0.22); break;
-      case 'rules': o.a.push(0.07 * side * k, 0.3); break;
+      case 'tree': o.a.push(-0.045 * side * k, 0.16); o.a.push(0.2 * side * k, 0.2, 0.11); o.c.push(0.07 * k, 0.2, 0.15); sfx.play('R07', { gain: 0.55 * k, rate: 1.16, pan: panOf(it) }); sfx.play('R12', { gain: 0.35, rate: 1.02, pan: panOf(it) }); break;
+      case 'door': o.a.push(-0.08, 0.16); o.a.push(0.8 * k, 0.26, 0.1); o.c.push(0.012 * side, 0.18, 0.2); sfx.play('R09', { gain: 0.5 * k, rate: 0.92, pan: panOf(it) }); sfx.play('R10', { gain: 0.55 * k, rate: 1, pan: panOf(it), delay: 0.09 }); break;
+      case 'washer': it.torque.push(10 * k, 0.6); o.c.push(0.025 * side, 0.2, 0.06); sfx.play('R09', { gain: 0.72 * k, rate: 0.88, pan: panOf(it) }); break;
+      case 'pot': o.a.push(-0.03 * side, 0.18); o.a.push(0.13 * side * k, 0.22, 0.12); o.c.push(0.05 * k, 0.22, 0.2); o.d.push(0.09 * side, 0.22, 0.24); sfx.play('R08', { gain: 0.8 * k, rate: 1, pan: panOf(it) }); break;
+      case 'yurt': o.a.push(0.11 * k, 0.18); o.a.push(-0.06, 0.18, 0.2); o.c.push(0.03 * side, 0.2, 0.1); sfx.play('R07', { gain: 0.68 * k, rate: 0.95, pan: panOf(it) }); break;
+      case 'phones': o.a.push(-0.05 * side, 0.18); o.a.push(0.24 * side * k, 0.24, 0.12); sfx.play('R09', { gain: 0.58 * k, rate: 1.12, pan: panOf(it) }); sfx.play('R34', { gain: 0.35, rate: 1.1, pan: panOf(it) }); break;
+      case 'clock': o.a.push(0.12 * k, 0.22); sfx.play('R09', { gain: 0.8 * k, rate: 0.9, pan: panOf(it) }); break;
+      case 'laptop': o.a.push(-0.08, 0.16); o.a.push(0.36 * k, 0.22, 0.11); o.c.push(0.02, 0.2, 0.18); sfx.play('R09', { gain: 0.72 * k, rate: 1.06, pan: panOf(it) }); break;
+      case 'deck': o.a.push(-0.06, 0.16); o.a.push(0.7 * side * k, 0.3, 0.1); sfx.play('R14', { gain: 0.75 * k, rate: 1, pan: panOf(it) }); break;
+      case 'mount': o.a.push(0.06 * k, 0.18); sfx.play('R07', { gain: 0.85 * k, rate: 0.85, pan: panOf(it) }); break;
+      case 'finishbox': o.a.push(-0.03 * side, 0.18); o.a.push(0.14 * side * k, 0.2, 0.11); sfx.play('R09', { gain: 0.75 * k, rate: 0.94, pan: panOf(it) }); sfx.play('R37', { gain: 0.35, rate: 1.04, pan: panOf(it) }); break;
+      case 'spool': o.a.push(0.13 * side * k, 0.22); sfx.play('R09', { gain: 0.62 * k, rate: 1.2, pan: panOf(it) }); break;
+      case 'rules': o.a.push(0.07 * side * k, 0.3); sfx.play('R13', { gain: 0.6 * k, rate: 1, pan: panOf(it) }); break;
     }
     return true;
   }

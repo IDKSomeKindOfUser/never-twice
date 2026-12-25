@@ -2,6 +2,7 @@
 // Тексты взяты из mockups/content.md, mockups/landing-f.html и .work/game/art.mjs.
 import css from './ui.css.js';
 import { TRACKS } from './music.js';
+import { RECORDINGS, sfx } from './sound.js';
 import { lang, localize, t } from './lang.js';
 
 // Контакты: одно место на всю игру. Папка с резюме лежит рядом с готовой страницей, у страниц parts/ на уровень выше.
@@ -65,7 +66,7 @@ const ICONS = {
     '<rect x="6.4" y="6.4" width="11.2" height="11.2" rx="2.6"/><g fill="' + CREAM + '" stroke="none"><circle cx="9.4" cy="9.4" r="1.15"/><circle cx="12" cy="12" r="1.15"/><circle cx="14.6" cy="14.6" r="1.15"/></g>'),
 };
 
-const CREDIT_TRACKS = Object.values(TRACKS).map((t) => `<li><a href="${t.url}" target="_blank" rel="noopener noreferrer">${t.title}</a> — ${t.author}</li>`).join('');
+const works = (list) => list.map((t) => `<li><a href="${t.url}" target="_blank" rel="noopener noreferrer">${t.title}</a> — ${t.author}</li>`).join('');
 const CREDITS = `<details class="nt-credits">
   <summary>Credits</summary>
   <div class="nt-credits-body">
@@ -73,7 +74,9 @@ const CREDITS = `<details class="nt-credits">
   <p>Hands: <a href="https://sketchfab.com/3d-models/first-person-hands-rigged-547a45535f0c4fe787948f7a7a6a88db" target="_blank" rel="noopener noreferrer">First Person hands rigged</a> by davidfischer, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, modified.</p>
   <p>Textures from <a href="https://polyhaven.com/license" target="_blank" rel="noopener noreferrer">Poly Haven</a>, CC0.</p>
   <p>Music, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>:</p>
-  <ul>${CREDIT_TRACKS}</ul>
+  <ul>${works(Object.values(TRACKS))}</ul>
+  <p>Sounds from Freesound, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>, trimmed:</p>
+  <ul>${works(RECORDINGS)}</ul>
   </div>
 </details>`;
 
@@ -455,7 +458,7 @@ export function makeUI({ mount = document.body } = {}) {
     linksEl.innerHTML = (p.links || []).map(([k, text]) => `<a class="tok nt-link" data-contact="${k}" href="${LINKS[k].url}"${k === 'email' ? '' : ' target="_blank" rel="noopener noreferrer"'}>${t(text || LINKS[k].label)}</a>`).join('');
     faqList.innerHTML = (p.faq || []).map(([q, a]) => `<details name="nt-faq"><summary>${t(q)}</summary><p>${typeof a === 'function' ? a() : t(a)}</p></details>`).join('');
     showScreen('inside');
-    panelEl.classList.add('is-on');
+    panelEl.classList.add('is-on'); sfx.play('R02', { gain: 0.6 });
     syncInert();
     nameEl.focus({ preventScroll: true });
     return true;
@@ -529,7 +532,7 @@ export function makeUI({ mount = document.body } = {}) {
     const ae = document.activeElement;
     rulesOpener = usable(ae) && root.contains(ae) && !panelEl.contains(ae) ? ae : rulesBtn;
     rulesOpen = true;
-    rulesEl.classList.add('is-on');
+    rulesEl.classList.add('is-on'); sfx.play('R02', { gain: 0.8 });
     rulesEl.inert = false;
     syncInert();
     rulesTitle.focus({ preventScroll: true });
@@ -555,7 +558,7 @@ export function makeUI({ mount = document.body } = {}) {
     if (rulesOpen) return;
     if (menuOpen) { menuItems[(index + menuItems.length) % menuItems.length].focus({ preventScroll: true }); return; }
     menuOpen = true;
-    menuEl.classList.add('is-on');
+    menuEl.classList.add('is-on'); sfx.play('R02', { gain: 0.6, rate: 1.1 });
     projectsBtn.setAttribute('aria-expanded', 'true');
     syncInert();
     const n = menuItems.length;
@@ -579,6 +582,7 @@ export function makeUI({ mount = document.body } = {}) {
   }
 
   // Нажатия на кнопки.
+  root.addEventListener('click', (e) => { const b = e.target.closest?.('button, a, summary'); if (b && !b.disabled) sfx.play('R01', { gain: 0.7 }); }, true); // раньше самих действий: переключатель звука ещё слышно
   openBtn.addEventListener('click', () => emit('start'));
   rollBtn.addEventListener('click', () => emit('roll'));
   rulesBtn.addEventListener('click', () => { openRules(); emit('rules'); });

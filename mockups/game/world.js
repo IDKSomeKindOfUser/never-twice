@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Soft, seeded } from './hero.js';
 import { clamp, lerp, ss } from './motion.js';
+import { sfx } from './sound.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
 
@@ -59,6 +60,7 @@ function defaultView(a) {
  * veil ([r, g, b] пелены), joint ({ at, to } точка и взгляд стыка; вместо него можно J), offsetX (сдвиг O),
  * heroPlace ({ pos, s } где герой стоит в мире), view(aspect) -> { at, to, fov } относительно O,
  * word, wordColor, stitchColor, wordPlace(wide) -> { pos, scale }, shot, screenPlace(wide) -> { pos, scale, yaw }, hooks.
+ * hooks.ambient() -> [длящиеся звуки мира]: начинаются со сменой сцены на мир, стихают со сменой обратно.
  */
 export function makeWorld(opts) {
   const { stage, hero, phone = stage.phone, hooks = {} } = opts;
@@ -132,6 +134,7 @@ export function makeWorld(opts) {
     const depth = -at.y / ray.y; screen.home.copy(at).addScaledVector(ray, depth).setY(0); screen.root.position.copy(screen.home); screen.root.scale.setScalar(w * k * depth / 3.9); screen.yaw = sheet ? -0.08 : 0.12;
   }
 
+  const WHOOSH = 0.52; // громкая середина «вжуха» приходится на стык
   /* ---------- пелена на стыке ---------- */
   const vc = opts.veil ?? [0.95, 0.27, 0.19];
   const veilMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector3(vc[0], vc[1], vc[2]) }, uK: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, uK); }' });
@@ -139,7 +142,7 @@ export function makeWorld(opts) {
 
   /* ---------- состояние ---------- */
   const cam = still(flat(stage.view('board'))), saved = { parent: null, p: V(), q: new THREE.Quaternion(), s: V(1, 1, 1) };
-  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, events = [], clock = 0, veil = 0;
+  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, events = [], clock = 0, veil = 0, hum = [], warming = false;
   const t1 = V();
 
   /* ---------- вход, выход ---------- */
@@ -149,6 +152,7 @@ export function makeWorld(opts) {
     if (inside) { saved.parent = hero.root.parent; saved.p.copy(hero.root.position); saved.q.copy(hero.root.quaternion); saved.s.copy(hero.root.scale); root.add(hero.root); hero.root.position.fromArray(heroPos); hero.root.quaternion.identity(); hero.root.scale.setScalar(heroS); hero.look(0, -0.1, 0); }
     else { events = []; hero.arms.grow.set(0); hero.hat.off(0.01); hero.hat.finish(); hero.squash(0); (saved.parent ?? stage.scene).add(hero.root); hero.root.position.copy(saved.p); hero.root.quaternion.copy(saved.q); hero.root.scale.copy(saved.s); }
     hero.root.updateMatrixWorld(true); hero.still(); hooks.swapped?.(inside);
+    for (const l of hum.splice(0)) l.stop(0.4); if (inside && !warming) hum = hooks.ambient?.() ?? [];
   };
   const intro = (from, k = 1) => { const ev = hooks.intro ? hooks.intro(k < 1) : []; events = ev.map(([t, f]) => [t * (k < 1 ? 0.85 : 1) + from, f]); clock = 0; };
   const go = (keys, jt) => { path = new Path({ p: [...cam.p], v: [...cam.v], a: [...cam.a] }, keys); pt = 0; joint = jt; return new Promise((r) => { done = r; }); };
@@ -171,7 +175,7 @@ export function makeWorld(opts) {
   }
   const arrive = () => { path = null; const ok = mode === 'enter' ? 'in' : 'board'; mode = ok; if (ok === 'board') { hero.look(0, 0, 0.6); } settle(true); };
   const move = (dt) => {
-    if (path) { const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam); if (joint >= 0 && before < joint && pt >= joint) { swap(mode === 'enter'); if (mode === 'exit') { hero.look(0.8, 0.35, 0); hero.look(0.3, 0.3, 0.8); hero.kick(1.6); } } veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.15, joint - 0.01) : 1 - ss(pt, joint + 0.01, joint + 0.19); if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); } } else if (veil) veil = 0;
+    if (path) { const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam); if (joint >= 0 && before < joint - WHOOSH && pt >= joint - WHOOSH) sfx.play('R03'); if (joint >= 0 && before < joint && pt >= joint) { swap(mode === 'enter'); if (mode === 'exit') { hero.look(0.8, 0.35, 0); hero.look(0.3, 0.3, 0.8); hero.kick(1.6); } } veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.15, joint - 0.01) : 1 - ss(pt, joint + 0.01, joint + 0.19); if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); } } else if (veil) veil = 0;
     veilMat.uniforms.uK.value = veil; for (const v of veils) v.visible = veil > 0.001;
   };
 
@@ -185,10 +189,10 @@ export function makeWorld(opts) {
   /** Живой ответ на нажатие. Повторные нажатия складываются. Общие имена: hat, hero, screen, letter0…, word; остальные отдаются хуку. */
   const poke = (name, x = rnd() - 0.5) => {
     if (!api.active || !name) return false; const n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
-    if (kind === 'hat') hero.hat.toss(3.4);
-    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); }
-    else if (kind === 'letter' || kind === 'word') letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); });
-    else if (kind === 'hero') { hero.kick(2.6); hero.look(0.1, 0.1, 0.7); }
+    if (kind === 'hat') { hero.hat.toss(3.4); sfx.play('R07', { gain: 0.6, rate: 1.2 }); }
+    else if (kind === 'screen') { screen.spin.kick(k * 2.2); screen.rock.kick(-1.1); screen.hop.kick(2.4); sfx.play('R09', { gain: 0.9 }); }
+    else if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); }
+    else if (kind === 'hero') { hero.kick(2.6); hero.look(0.1, 0.1, 0.7); sfx.play('R07', { gain: 0.9, rate: 0.85 }); }
     else return hooks.poke ? !!hooks.poke(name, x) : false;
     return true;
   };
@@ -213,7 +217,7 @@ export function makeWorld(opts) {
     update(dt) { move(dt); if (api.active) live(dt); else hero.update(dt); },
     render() { const c = api.camera(); stage.look(c.at, c.to, c.fov); stage.renderer.render(api.active ? scene : stage.scene, stage.camera); },
     /** Собирает шейдеры заранее, чтобы на стыке не было задержки. */
-    async warm() { await api.ready; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); hero.update(0); },
+    async warm() { await api.ready; warming = true; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); warming = false; hero.update(0); },
     probes() {
       const c = cam.p, o = { камера: c.slice(0, 3), 'точка взгляда': c.slice(3, 6), ...(hero.root.parent === root ? hero.probes() : {}) }; if (!api.active) return o;
       o.экран = screen.tilt.getWorldQuaternion(new THREE.Quaternion()).toArray();

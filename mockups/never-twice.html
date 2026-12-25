@@ -32,7 +32,7 @@
 // Экран загрузки. Клетки пришиваются по мере настоящей загрузки, фигурка идёт следом.
 // Всё движение на transform и opacity: оно не замирает, пока страница собирает сцены.
 (() => {
-  const SIZE = 17247856, SRC = 'never-twice.js', N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
+  const SIZE = 18354721, SRC = 'never-twice.js', N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
   let lang = new URLSearchParams(location.search).get('lang'); try { lang ??= localStorage.getItem('nt-lang'); } catch {}
   lang = lang === 'ru' ? 'ru' : 'en'; window.NT_LANG = document.documentElement.lang = lang;
   const T = {
