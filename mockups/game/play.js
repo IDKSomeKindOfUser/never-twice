@@ -180,7 +180,7 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
           for (const i of [first, 1 - first]) {
             // кубик уходит в ладонь под тем углом, под каким лежал, и ложится в горсти уже над столом
             const w = minJerk((t - grab[i][0]) / (grab[i][1] - grab[i][0])); if (w <= 0) continue;
-            if (!grabbed[i]) { grabbed[i] = true; sfx.play('R16', { gain: 0.42, rate: 1.05, pan: clamp((rest[i].p.x - 10) / 60, -0.3, 0.35) }); sfx.play('R12', { gain: 0.4, rate: 1 }); }
+            if (!grabbed[i]) { grabbed[i] = true; sfx.play('R16', { gain: 0.42, rate: 1.05, pan: clamp((rest[i].p.x - 10) / 60, -0.3, 0.35) }); }
             P.copy(hold[i].p); Q.copy(hold[i].q);
             if (w < 1) { P.lerpVectors(rest[i].p, P, w); if (rest[i].q.dot(Q) < 0) Q.set(-Q.x, -Q.y, -Q.z, -Q.w); q2.copy(Q); Q.copy(rest[i].q).slerp(q2, minJerk((t - grab[i][0] - 0.14) / (grab[i][1] - grab[i][0] - 0.14))); P.y = Math.max(P.y, RESTY + extra(Q, UP)); }
             const e = T.rel - t; if (plan && e < 0.3) for (let c = 0; c < 3; c++) P.setComponent(c, P.getComponent(c) + rise(0, corrV[i].getComponent(c), 0.3 - e, 0.3));
@@ -255,15 +255,14 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
     const squeeze = (dt) => {
       if (!hold) { hold = true; grip.take(); grip.boxes = []; grip.floor = null; grip.ball = { c: headAt, r: SKULL, thumb: SKULL + 0.07 }; }
       hero.root.updateMatrixWorld(true); hero.head.localToWorld(headAt.set(0, 0.7, 0)).sub(hand.node.position).applyQuaternion(q.copy(hand.node.quaternion).invert()); grip.update(dt, snug, SNUG);
-      if (!touchSnd) for (let k = 0; k < 5; k++) if (grip.depth(k, grip.x[k * 2], grip.x[k * 2 + 1]) > 0) { touchSnd = true; sfx.play('R12', { gain: 0.42, rate: 0.95 }); sfx.play('R17', { gain: 0.4, rate: 0.96 }); break; }
+      if (!touchSnd) for (let k = 0; k < 5; k++) if (grip.depth(k, grip.x[k * 2], grip.x[k * 2 + 1]) > 0) { touchSnd = true; sfx.play('R17', { gain: 0.4, rate: 0.96 }); break; }
     };
-    const loose = () => { if (!hold) return; hold = false; grip.ball = null; shape = null; for (let i = 0; i < grip.v.length; i++) hand.fing.v[i] = grip.v[i]; sfx.play('R12', { gain: 0.32, rate: 0.92 }); };
+    const loose = () => { if (!hold) return; hold = false; grip.ball = null; shape = null; for (let i = 0; i < grip.v.length; i++) hand.fing.v[i] = grip.v[i]; };
     /** Касание подошвой клетки: тап R17, короткий тканевый подскок R12, в конце серии — мягкий плюх R07. */
     const knock = (hop, last = false) => {
       soft.kick(3.6 + rnd() * 0.5);
       const speed = hop ? 4 * hop.H / hop.dur : 8, pan = clamp(heroPos.x / 55, -0.28, 0.28);
       sfx.play('R17', { gain: clamp(0.3 + speed * 0.022, 0.32, 0.88), rate: 0.96, pan });
-      sfx.play('R12', { gain: clamp(0.24 + speed * 0.012, 0.28, 0.55), rate: 0.92, pan });
       if (last) sfx.play('R07', { gain: clamp(0.3 + speed * 0.02, 0.32, 0.6), rate: 1.12, pan });
     };
     const me = {

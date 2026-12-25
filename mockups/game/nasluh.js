@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Glide, seeded } from './hero.js';
-import { clamp, lerp, ss, minJerk } from './motion.js';
+import { clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
 import word from './assets/nasluh-word.json';
@@ -538,7 +538,7 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
     felt: '#eab438', wallFelt: '#eab438', veil: [0.957, 0.718, 0.23],
     joint: { at: [7.3, 1.2, 4.25], to: [7.15, 0.2, 3.1] },
     heroPlace: { pos: CFG[stage.camera.aspect > 0.9 ? 'wide' : 'phone'].hero, s: 1.2 },
-    view: (aspect) => aspect > 0.9 ? { at: [0.5, 9.7, 16.6], to: [0.5, 1.95, 0.35], fov: 30 } : (() => { const k = Math.max(1, 0.4618 / aspect), at = [0, 10.238, 24.563], to = [0, -0.75, 1]; return { at: to.map((v, i) => v + (at[i] - v) * k), to, fov: 36 }; })(),
+    view: (aspect) => aspect > 0.9 ? { at: [0.5, 9.7, 16.6], to: [0.5, 1.95, 0.35], fov: 30 } : uprightTablet() ? tabletFrame({ at: [0, 10.238, 24.563], to: [0, -0.75, 1], fov: 36 }, [10, 69, 365, 468], innerHeight - 333) : (() => { const k = Math.max(1, 0.4618 / aspect), at = [0, 10.238, 24.563], to = [0, -0.75, 1]; return { at: to.map((v, i) => v + (at[i] - v) * k), to, fov: 36 }; })(),
     word, wordColor: '#fff0cc', stitchColor: '#754326',
     wordPlace: (d) => CFG[d ? 'wide' : 'phone'].word,
     shot, screenPlace: (d) => CFG[d ? 'wide' : 'phone'].screen,

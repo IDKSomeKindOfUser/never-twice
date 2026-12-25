@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Glide, Soft, seeded } from './hero.js';
-import { Spring, clamp, lerp, ss } from './motion.js';
+import { Spring, clamp, lerp, ss, uprightTablet, tabletFrame } from './motion.js';
 import { islands } from './cells.js';
 import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
 import { sfx } from './sound.js';
@@ -74,7 +74,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   /* ---------- место мира относительно поля ---------- */
   const J = [islands.remotable.x + 0.5, FELT_Y + 1.0, islands.remotable.z + 1.5], JOINT = [...J, J[0] - 0.15, FELT_Y, J[2] - 1.15, 36], SIDE = -1; // J: перед дверями, у слова; остров левее клетки, поэтому дуга зеркальная
   const wide = () => stage.camera.aspect > 0.9;
-  const finalRel = () => { const a = stage.camera.aspect; if (a > 0.9) { const k = Math.max(1, 1.6 / a); return { at: [3.1, 6.0, -0.5 + 16.5 * k], to: [3.1, 2.6, -0.5], fov: 34 }; } return { at: [0, 7.4, 22.2 * Math.max(1, 0.4618 / a)], to: [0, -0.75, 0], fov: 38 }; };
+  const finalRel = () => { const a = stage.camera.aspect; if (a > 0.9) { const k = Math.max(1, 1.6 / a); return { at: [3.1, 6.0, -0.5 + 16.5 * k], to: [3.1, 2.6, -0.5], fov: 34 }; } if (uprightTablet()) return tabletFrame({ at: [0, 7.4, 22.2], to: [0, -0.75, 0], fov: 38 }, [15, 68, 365, 505], innerHeight - 333); return { at: [0, 7.4, 22.2 * Math.max(1, 0.4618 / a)], to: [0, -0.75, 0], fov: 38 }; };
   const O = V(J[0] - (wide() ? 1.4 : -0.6), FELT_Y, J[2] - 5.5 - finalRel().at[2]); root.position.copy(O);
   const finalView = () => { const f = finalRel(); return { at: f.at.map((x, i) => x + O.getComponent(i)), to: f.to.map((x, i) => x + O.getComponent(i)), fov: f.fov }; };
 

@@ -164,7 +164,7 @@ export function makePetting({ hands, cat }) {
       if (!hand) { purrStep(dt, 0); if (lean.x[0]) read(false); return; } dts = dt; read(true); reach.update(dt); stay.update(dt); const k = reach.x[0]; let purrPress = 0;
       if (!leaving) {
         if (k > 0.8 && !hand.touching) { hand.touching = true; stay.to([1], 0.4); }
-        if (k > 0.985) { const was = clock; clock += dt; if (clock >= BEAT) { clock -= BEAT; if (--left <= 0) { clock = 0; this.release(); } } if (!leaving && was < 0.1 && clock >= 0.1) sfx.play('R12', { gain: 0.42, rate: 1, pan: hand.side * 0.22 }); }
+        if (k > 0.985) { clock += dt; if (clock >= BEAT) { clock -= BEAT; if (--left <= 0) { clock = 0; this.release(); } } }
         const press = ss(k, 0.9, 1) * (1 - 0.6 * LIFT(clock)); if (!leaving) cat.pet({ level: Math.max(0.001, press), side: hand.side * Math.sign(Math.cos(cat.state.yaw) || 1) }); if (!leaving) purrPress = press;
       } else if (k < 0.004) { purrStep(dt, 0); hand.touching = false; over(true); return; }
       // предплечье приходит со стороны зрителя и не ложится на кота

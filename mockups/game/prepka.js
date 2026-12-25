@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Glide, Soft, seeded } from './hero.js';
-import { Spring, clamp, lerp, ss } from './motion.js';
+import { Spring, clamp, lerp, ss, uprightTablet, tabletFrame } from './motion.js';
 import { cells, islands } from './cells.js';
 import { sfx } from './sound.js';
 import feltCol from './assets/prepka-felt.jpg';
@@ -48,7 +48,7 @@ export function makePrepka({ stage, phone = stage.phone, hero }) {
   /* ---------- место мира относительно поля ---------- */
   const home = cells[islands.prepka.cell].pos, J = [-6.95, FELT_Y + 1.0, 3.55]; // J: где камера ныряет в войлок острова, свободное место между кастрюлей и словом
   const wide = () => stage.camera.aspect > 0.9;
-  const finalRel = () => { const a = stage.camera.aspect; if (a > 0.9) { const k = Math.max(1, 1.5 / a); return { at: [3.75, 5.2, 14.8 * k], to: [3.75, 2.95, 0], fov: 34 }; } return { at: [0.1, 8.15, 24.3 * Math.max(1, 0.46 / a)], to: [0.1, -0.75, 0], fov: 38 }; };
+  const finalRel = () => { const a = stage.camera.aspect; if (a > 0.9) { const k = Math.max(1, 1.5 / a); return { at: [3.75, 5.2, 14.8 * k], to: [3.75, 2.95, 0], fov: 34 }; } if (uprightTablet()) return tabletFrame({ at: [0.1, 8.15, 24.3], to: [0.1, -0.75, 0], fov: 38 }, [30, 60, 345, 495], innerHeight - 356); return { at: [0.1, 8.15, 24.3 * Math.max(1, 0.46 / a)], to: [0.1, -0.75, 0], fov: 38 }; };
   const O = V(J[0] - (wide() ? 1.4 : -0.6), FELT_Y, J[2] - 5.5 - finalRel().at[2]); root.position.copy(O);
   const finalView = () => { const f = finalRel(); return { at: f.at.map((x, i) => x + O.getComponent(i)), to: f.to.map((x, i) => x + O.getComponent(i)), fov: f.fov }; };
 
@@ -79,9 +79,9 @@ export function makePrepka({ stage, phone = stage.phone, hero }) {
   const layout = () => { const d = wide(); word.position.set(d ? 0.55 : 0, d ? 5.15 : 5.0, d ? -5.4 : -4.6); word.scale.setScalar(d ? 0.86 : 0.52); screen.home.set(d ? 4.1 : 1.6, 0, d ? 1.5 : 3.3); screen.root.scale.setScalar(d ? 1 : 0.69); screen.root.position.copy(screen.home); screen.yaw = d ? -0.36 : -0.3; if (!d) standLow(); };
   /** Узкий кадр: стенд стоит внизу, на свободном месте под кастрюлей. На телефоне он встаёт над карточкой проекта, на планшете слева от неё. */
   function standLow() {
-    const W = innerWidth, H = innerHeight, sheet = W <= 760, f = finalRel(), feet = sheet ? H - Math.min(302, 0.46 * H) - 12 : 0.9 * H, high = feet - (sheet ? 0.385 : 0.56) * H, w = Math.min(W * (sheet ? 0.74 : 0.56), high * 1.32), x = W * (sheet ? 0.5 : 0.35);
+    const W = innerWidth, H = innerHeight, f = finalRel(), tab = uprightTablet(), sheet = !tab && W <= 760, feet = tab ? H - 348 : sheet ? H - Math.min(302, 0.46 * H) - 12 : 0.9 * H, high = feet - (sheet ? 0.385 : 0.56) * H, w = tab ? Math.min(W * 0.37, H * 0.242) : Math.min(W * (sheet ? 0.74 : 0.56), high * 1.32), x = W * (tab || sheet ? 0.5 : 0.35);
     const at = V(...f.at), fwd = V(...f.to).sub(at).normalize(), side = V(1, 0, 0), up = side.clone().cross(fwd), k = Math.tan(THREE.MathUtils.degToRad(f.fov / 2)) / (H / 2), ray = fwd.clone().addScaledVector(side, (x - W / 2) * k).addScaledVector(up, (H / 2 - feet) * k);
-    const depth = -at.y / ray.y; screen.home.copy(at).addScaledVector(ray, depth).setY(0); screen.root.position.copy(screen.home); screen.root.scale.setScalar(w * k * depth / 3.9); screen.yaw = sheet ? -0.08 : 0.12;
+    const depth = -at.y / ray.y; screen.home.copy(at).addScaledVector(ray, depth).setY(0); screen.root.position.copy(screen.home); screen.root.scale.setScalar(w * k * depth / 3.9); screen.yaw = tab ? -0.06 : sheet ? -0.08 : 0.12;
   }
 
   /* ---------- кастрюля ---------- */

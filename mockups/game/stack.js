@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
-import { Spring, clamp, lerp, ss, minJerk } from './motion.js';
+import { Spring, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { sfx } from './sound.js';
 import { cells, islands } from './cells.js';
 import {
@@ -204,7 +204,7 @@ function buildWasher(parent, phone) {
     geo.computeVertexNormals(); mesh(tmp, geo, m);
     for (const t of [0.914, 0.952, 1]) { const pts = Array.from({ length: 25 }, (_, i) => surface(i / 24, t).toArray()); cord(tmp, t === 1 ? m : ivory, pts, t === 1 ? 0.035 : 0.018); }
   }
-  mergeByMaterial(tmp, body); tmp.removeFromParent();
+  mergeByMaterial(tmp, body, null); tmp.removeFromParent(); // корпус качается: без отсечения, иначе нет боков и видно заднюю ножку
   // Сложенное бельё лежит у дальнего столба: перед барабаном нужно место для фигурки.
   const folds = new THREE.Group(), fx = phone ? 5.72 : 7.05; base.add(folds); shade(base, fx, -0.15, 2.1, 1.6, 0.45);
   for (const [i, m] of [cream, mint, blue].entries()) { const fold = box(folds, m, fx + i * 0.061, 0.155 + i * 0.302, -0.15, 1.43, 0.304, 0.904, 0.145); fold.rotation.y = 0.1 - i * 0.143; }
@@ -276,7 +276,9 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     }
     // На телефоне сверху справа две круглые кнопки 110×64: слово Stack стоит ниже 64 px и всё добро выше карточки.
     const halfH = Math.max(12.25, (8.3 / (2 * 0.8)) / a), D = halfH / TAN15, tx = 4.05, ty = 6.3 - 0.325 * halfH;
-    return { at: [tx, ty + D * Math.sin(4 * PI / 180), 0.5 + D * Math.cos(4 * PI / 180)], to: [tx, ty, 0.5], fov: 30 };
+    const phone = { at: [tx, ty + D * Math.sin(4 * PI / 180), 0.5 + D * Math.cos(4 * PI / 180)], to: [tx, ty, 0.5], fov: 30 };
+    if (uprightTablet()) return tabletFrame({ at: [4.05, 6.3 - 0.325 * 12.25 + (12.25 / TAN15) * Math.sin(4 * PI / 180), 0.5 + (12.25 / TAN15) * Math.cos(4 * PI / 180)], to: [4.05, 6.3 - 0.325 * 12.25, 0.5], fov: 30 }, [55, 92, 316, 490], innerHeight - 304);
+    return phone;
   }
   const offX = WIDE ? 1.4 : -0.6, O = V(J[0] - offX, FELT_Y, J[2] - 5.5 - finalRel().at[2]); root.position.copy(O);
   const finalView = () => { const f = finalRel(); return { at: f.at.map((x, i) => x + O.getComponent(i)), to: f.to.map((x, i) => x + O.getComponent(i)), fov: f.fov }; };
@@ -574,7 +576,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   function stepIdle(a, dt) {
     a.t += dt; const { it, side, t } = a, k = ss(t, a.blow, a.blow + 0.15) * (1 - ss(t, a.blow + 0.6, a.blow + 0.95));
     if (once(a, 'breath', a.come + 0.2)) { pose.crouch.to(-0.15, 0.65); pose.rx.to(-0.1, 0.65); reach.left.to(1, 0.6); reach.right.to(1, 0.6); }
-    if (once(a, 'blow', a.blow - 0.06)) { pose.crouch.to(0.14, 0.5); pose.rx.to(0.05, 0.4); }
+    if (once(a, 'blow', a.blow - 0.06)) { pose.crouch.to(0.14, 0.5); pose.rx.to(0.05, 0.4); sfx.play('R27', { gain: 0.4, pan: itemPan(it) }); }
     if (once(a, 'rest', a.blow + 0.95)) { pose.crouch.to(0, 0.6); pose.rx.to(0, 0.6); reach.left.to(0, 0.7); reach.right.to(0, 0.7); }
     if (k > 0) for (const o of it.line.items) { if (!o.anchor.visible) continue; const f = k * dt * Math.exp(-Math.abs(o.x - it.x) / 1.3), w = 0.75 + 0.25 * Math.sin(t * 17); o.swing.goal = clamp(o.swing.goal + side * 0.75 * f * w, -0.35, 0.35); o.sway.goal = clamp(o.sway.goal + 0.9 * f * w, -0.3, 0.3); }
     gaze(it.x, it.homeY0 - 0.9, 0.8);
@@ -640,7 +642,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   const poke = (name, x = rnd() - 0.5) => {
     if (!api.active || !name) return false; const k = Math.sign(x || 1);
     if (name === 'machine') {
-      washer.drumV.goal = clamp(washer.drumV.goal + k * 2.3, -8, 8); washer.jigZ.goal = clamp(washer.jigZ.goal - k * 0.09, -0.22, 0.22); washer.jigX.goal = clamp(washer.jigX.goal + 0.032, -0.09, 0.09); washer.jigY.goal = clamp(washer.jigY.goal + 0.38, -0.4, 0.65);
+      washer.drumV.goal = clamp(washer.drumV.goal + k * 2.3, -8, 8); washer.jigZ.goal = clamp(washer.jigZ.goal - k * 0.09, -0.09, 0.09); washer.jigX.goal = clamp(washer.jigX.goal + 0.032, -0.04, 0.04); washer.jigY.goal = clamp(washer.jigY.goal + 0.38, -0.4, 0.65);
       washerKnock(0.85); startDrum();
       hero.look(k * 0.12, 0.02, 1.75); return true;
     }

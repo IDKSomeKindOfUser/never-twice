@@ -50,3 +50,23 @@ export class Timeline {
   cancel() { for (const a of this.list.splice(0)) a.done(false); }
   get busy() { return this.list.length > 0; }
 }
+
+/** Планшет стоймя: ширина от 600 px, высота больше ширины. */
+export const uprightTablet = () => innerWidth >= 600 && innerHeight > innerWidth;
+
+/**
+ * Кадр для планшета стоймя: берёт телефонный кадр (375×812) и вписывает его содержимое
+ * box = [x0, y0, x1, y1] в полосу между top и bottom пикселями экрана, по центру.
+ */
+export function tabletFrame(base, box, bottom, top = innerHeight * 0.085) {
+  const W = innerWidth, H = innerHeight, k = H / 812, m = Math.max(24, W * 0.045);
+  const z = Math.min((bottom - top) / (k * (box[3] - box[1])), (W - 2 * m) / (k * (box[2] - box[0])));
+  const usedH = z * k * (box[3] - box[1]), yt = top + (bottom - top - usedH) / 2;
+  const fov = 2 * Math.atan(Math.tan(base.fov * Math.PI / 360) / z), tf = Math.tan(fov / 2);
+  const sh = (yt + usedH / 2) / H - 0.5 - z * ((box[1] + box[3]) / 2 - 406) / 812;
+  const shx = 0.5 - (0.5 + z * ((box[0] + box[2]) / 2 - 187.5) * k / W);
+  const a = 2 * sh * tf, g = 2 * shx * (W / H) * tf;
+  const at = base.at.slice(), d = base.to.map((v, i) => v - at[i]);
+  const y = d[1] * Math.cos(a) - d[2] * Math.sin(a), zz = d[1] * Math.sin(a) + d[2] * Math.cos(a), x = d[0];
+  return { at, to: [at[0] + x * Math.cos(g) + zz * Math.sin(g), at[1] + y, at[2] - x * Math.sin(g) + zz * Math.cos(g)], fov: fov * 180 / Math.PI };
+}

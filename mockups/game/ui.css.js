@@ -137,8 +137,8 @@ export default `
 .nt-ui .nt-faq h3{font-size:18px;line-height:1.1;margin-bottom:4px}
 .nt-faq summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:44px;border-radius:6px;font:700 16px/1.3 var(--body)}
 .nt-faq summary::-webkit-details-marker{display:none}
-.nt-faq summary::before{content:"";flex:none;width:8px;height:8px;margin-left:2px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 200ms var(--ease-in)}
-.nt-faq details[open] summary::before{transform:rotate(45deg);transition:transform 260ms var(--ease-out)}
+.nt-faq summary::before{content:"";flex:none;width:8px;height:8px;margin-left:2px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 420ms cubic-bezier(.45,0,.25,1)}
+.nt-faq details[open] summary::before{transform:rotate(45deg)}
 .nt-faq summary:focus-visible,.nt-faq a:focus-visible{outline:3px solid var(--ring);outline-offset:-1px;box-shadow:0 0 0 2px var(--ink)}
 .nt-faq details p{padding:0 0 10px 20px;font:400 16px/1.5 var(--body)}
 .nt-faq a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
@@ -184,16 +184,17 @@ export default `
 .nt-credits{margin-top:20px;padding-top:12px;border-top:2px dashed var(--paper-edge);font:400 12px/1.5 var(--body);color:var(--ink-soft)}
 .nt-credits summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;border-radius:6px;font:700 13px/1.2 var(--body);color:var(--ink)}
 .nt-credits summary::-webkit-details-marker{display:none}
-.nt-credits summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 200ms var(--ease-in)}
-.nt-credits[open] summary::before{transform:rotate(45deg);transition:transform 260ms var(--ease-out)}
+.nt-credits summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 420ms cubic-bezier(.45,0,.25,1)}
+.nt-credits[open] summary::before{transform:rotate(45deg)}
 .nt-credits:not([open]) .nt-credits-body{display:none}
 /* Раскрытие списков: высота едет от нуля до содержимого и обратно, текст проявляется.
+   Открытие и закрытие идут одной кривой с мягким стартом, чтобы при смене вопроса карточка не дёргалась.
    Браузеры без interpolate-size и ::details-content просто открывают список сразу. */
 @supports (interpolate-size: allow-keywords){
  .nt-ui{interpolate-size:allow-keywords}
- .nt-faq details::details-content,.nt-credits::details-content{height:0;overflow:clip;opacity:0;transition:height 200ms var(--ease-in),opacity 200ms var(--ease-in),content-visibility 200ms allow-discrete}
- .nt-credits .nt-credits-body{transition:display 200ms allow-discrete}
- .nt-faq details[open]::details-content,.nt-credits[open]::details-content{height:auto;opacity:1;transition:height 260ms var(--ease-out),opacity 260ms var(--ease-out),content-visibility 260ms allow-discrete}
+ .nt-faq details::details-content,.nt-credits::details-content{height:0;overflow:clip;opacity:0;transition:height 420ms cubic-bezier(.45,0,.25,1),opacity 420ms cubic-bezier(.45,0,.25,1),content-visibility 420ms allow-discrete}
+ .nt-credits .nt-credits-body{transition:display 420ms allow-discrete}
+ .nt-faq details[open]::details-content,.nt-credits[open]::details-content{height:auto;opacity:1}
 }
 .nt-credits summary:focus-visible{outline:3px solid var(--ring);outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
 .nt-credits p{margin:6px 0 0}
@@ -216,6 +217,14 @@ export default `
  .nt-panel.is-on .nt-card{transform:none;opacity:1;transition:opacity 230ms var(--ease-out),transform 230ms var(--ease-out)}
  .nt-sheet-head{padding:16px 16px 12px}
  .nt-sheet-body{padding:14px 16px calc(18px + env(safe-area-inset-bottom))}
+}
+
+/* Планшет стоймя: карточка снизу по центру, шириной до 600 px, с отступом от нижнего края. */
+@media (min-width:600px) and (orientation:portrait){
+ .nt-panel{top:auto;left:0;right:0;bottom:0;width:auto;padding:0 20px calc(16px + env(safe-area-inset-bottom));align-items:flex-end;justify-content:center;pointer-events:none}
+ .nt-card{width:min(600px,100%);max-height:38vh;max-height:38dvh;border-radius:14px;border-bottom:2px solid var(--ink);padding:20px 20px 22px;transform:translateY(24px)}
+ .nt-panel.is-on .nt-card{transform:none}
+ .nt-card[data-project="finish"]{max-height:38vh;max-height:38dvh;margin-top:0}
 }
 @media (max-width:640px){
  .nt-rules-grid{grid-template-columns:1fr;gap:18px}

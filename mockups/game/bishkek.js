@@ -7,7 +7,7 @@ import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
 import { makeKalpak } from './kalpak.js';
 import { Soft, seeded } from './hero.js';
-import { Spring, clamp, ss } from './motion.js';
+import { Spring, clamp, ss, uprightTablet, tabletFrame } from './motion.js';
 import { pi, mat, felt, wood, ivory, oak, walnut, group, box, ball, cyl, disk, ring, lathe, cord, cut, sew, shade, mesh } from '../islands/common.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
@@ -216,8 +216,6 @@ function buildYurt(art, phone) {
   lbox(body, dark, 0, 1.121, 2.458, 1.737, 2.227, 0.281, 0.072);
   for (const s of [-1, 1]) {
     lbox(body, oak, s * 0.763, 1.16, 2.609, 0.162, 2.147, 0.162);
-    lring(body, brass, s * 0.107, 1.017, 2.788, 0.063, 0.016);
-    disk(body, brass, s * 0.107, 1.08, 2.753, 0.033, 0.106);
   }
   lbox(body, oak, 0, 2.187, 2.628, 1.922, 0.2, 0.203);
   lbox(body, walnut, 0, 0.079, 2.735, 1.994, 0.158, 0.544);
@@ -231,6 +229,8 @@ function buildYurt(art, phone) {
       lbox(leaf, cherry, dx, y - 1.101, 0.125, 0.241, 0.241, 0.049).rotation.z = pi / 4;
       disk(leaf, brass, dx, y - 1.101, 0.164, 0.051, 0.028);
     }
+    lring(leaf, brass, -s * 0.593, -0.084, 0.143, 0.063, 0.016); // кольцо и гвоздь на самой створке, иначе при открытии висят в проёме
+    disk(leaf, brass, -s * 0.593, -0.021, 0.108, 0.033, 0.106);
     mergeInto(leaf); leaf.traverse((o) => { o.castShadow = false; });
     return leaf;
   });
@@ -289,8 +289,9 @@ function buildClock(art, phone) {
     mergeInto(bell);
     return { pivot, spring: new Soft(0, 0.52, 0.14) };
   });
-  const ribbons = [[-0.72, teal], [0.72, red]].map(([x, m], i) => {
-    const pivot = group(g, x, top - 0.02, 0.44); pivot.name = 'ribbon';
+  // Ленты висят перед ободом, а не в нём: z 0.54 и наклон только вперёд; по краям оставлено место для размаха колокольчиков.
+  const ribbons = [[-0.6, teal], [0.6, red]].map(([x, m], i) => {
+    const pivot = group(g, x, top - 0.02, 0.54); pivot.name = 'ribbon';
     mesh(pivot, new RoundedBoxGeometry(0.11, 0.56, 0.022, 1, 0.008), m, 0, -0.3, 0).castShadow = false;
     return { pivot, spring: new Soft(0, 0.6, 0.22), ph: i * 1.7 + 0.4 };
   });
@@ -333,6 +334,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
   // Раскладка по кадру: справа на компьютере место занимает карточка, снизу на телефоне — тоже она.
   const view = (a) => {
     if (a > 0.9) { const k = Math.max(1, 1.6 / a); return { at: [8.664, 4.0 + 5.375 * k, 26.51 * k], to: [8.664, 4.0, 0], fov: 24 }; }
+    if (uprightTablet()) return tabletFrame({ at: [3.6, 11.23, 47.85], to: [3.6, 1.52, 0], fov: 22 }, [22, 64, 372, 505], innerHeight - 334);
     const k = Math.max(1.0, 0.462 / a); return { at: [3.6, 1.52 + 9.71 * k, 47.85 * k], to: [3.6, 1.52, 0], fov: 22 };
   };
   const heroPos = narrow ? [5.19 * AS, 0, 2.467 * AS] : [6.981, 0, 2.147], heroS = (narrow ? 1.524 : 1.425) * AS;
@@ -457,7 +459,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
       // Луна, тёплый свет из двери и холодная подсветка ночью.
       W.moonMat = new THREE.MeshBasicMaterial({ color: '#fff0c8', transparent: true, opacity: 0, depthWrite: false });
       W.haloMat = new THREE.MeshBasicMaterial({ color: '#ffe7b0', transparent: true, opacity: 0, depthWrite: false });
-      W.moon = group(art, narrow ? 1.05 : 9.0, narrow ? 9.75 : 8.6, -3.2);
+      W.moon = group(art, narrow ? 0.45 : 9.0, 8.6, -3.2); // на узком экране ниже слова, иначе закрывает «B»
       mesh(W.moon, new THREE.CircleGeometry(0.5, 40), W.moonMat, 0, 0, 0).castShadow = false;
       mesh(W.moon, new THREE.CircleGeometry(0.86, 40), W.haloMat, 0, 0, -0.02).castShadow = false;
       W.doorLight = new THREE.PointLight('#ffb35c', 0, 9, 2); W.doorLight.position.set(W.yurt.x, 1.25, narrow ? 2.7 : 3.3); art.add(W.doorLight);
@@ -519,10 +521,9 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
         for (const t of W.grass) t.sp.kick((0.5 + rnd()) * 1.6 * (rnd() < 0.5 ? -1 : 1));
         for (const r of W.ribbonS) r.kick((0.6 + rnd()) * 2.2 * (rnd() < 0.5 ? -1 : 1));
         W.cloud.roll.kick((rnd() - 0.5) * 0.12);
-        sfx.play('R27', { gain: 0.4 + 0.35 * gust, rate: 0.92 + 0.16 * gust, pan: 0.22 * Math.sin(T * 0.73) });
       }
       for (const t of W.grass) { t.node.rotation.z = 0.15 * Math.sin(T * 0.85 + t.ph) * gust + 0.06 * Math.sin(T * 1.9 + t.ph * 2) + t.sp.update(dt) * 0.2; t.node.rotation.x = 0.05 * Math.sin(T * 0.7 + t.ph * 1.3) * gust; }
-      W.clock.ribbons.forEach((r, i) => { r.pivot.rotation.z = 0.2 * Math.sin(T * 1.05 + r.ph) * gust + W.ribbonS[i].update(dt) * 0.26; r.pivot.rotation.x = 0.12 * Math.sin(T * 0.8 + r.ph * 1.4) * gust; });
+      W.clock.ribbons.forEach((r, i) => { r.pivot.rotation.z = clamp(0.1 * Math.sin(T * 1.05 + r.ph) * gust + W.ribbonS[i].update(dt) * 0.12, -0.13, 0.13); r.pivot.rotation.x = -0.05 * (1 + Math.sin(T * 0.8 + r.ph * 1.4)) * gust; });
       // Отклик на щелчок по фигурке: волна рукой становится шире, потом стихает.
       if (W.waveHold > 0) W.waveHold -= dt; else if (W.wave.goal > 0) W.wave.to(0, 1.6);
       W.wave.update(dt);
@@ -552,7 +553,7 @@ export function makeBishkek({ stage, phone = stage.phone, hero }) {
     },
     poke(name, x) {
       const k = Math.sign(x || 1);
-      if (name === 'clock') { W.rock.kick(k * 0.26); W.hop.kick(0.55); W.bellS.forEach((s, i) => s.kick(k * (i ? 4.6 : 5.4))); W.face.forEach((f, i) => { f.s.kick(k * (i ? 3.4 : 4.2)); f.m.kick(k * 0.7); f.h.kick(k * 0.35); }); sfx.play('R09', { m: 'M3', gain: 0.85, rate: 0.95, pan: 0.25 }); sfx.play('R34', { gain: 0.7, rate: 1, pan: 0.25 }); return true; }
+      if (name === 'clock') { W.rock.kick(k * 0.26); W.hop.kick(0.55); W.bellS.forEach((s, i) => s.kick(k * (i ? 1.3 : 1.5))); W.face.forEach((f, i) => { f.s.kick(k * (i ? 3.4 : 4.2)); f.m.kick(k * 0.7); f.h.kick(k * 0.35); }); sfx.play('R09', { m: 'M3', gain: 0.85, rate: 0.95, pan: 0.25 }); sfx.play('R34', { gain: 0.7, rate: 1, pan: 0.25 }); return true; }
       if (name === 'yurt') { W.breathe.kick(0.62); W.doorHold = Math.min(3.2, (W.doorHold > 0 ? W.doorHold : 0) + 1.5); W.door.to(Math.min(1.12, W.door.goal > 0.1 ? W.door.goal + 0.07 : 1.0), 0.42); sfx.play('R07', { gain: 0.75, rate: 0.88, pan: -0.18 }); sfx.play('R10', { gain: 0.55, rate: 1, pan: -0.18 }); return true; }
       if (name.startsWith('mountain')) { const i = +name.slice(8); if (!W.mtnS[i]) return false; W.mtnS[i].kick(k * 0.3); W.cloud.bob.kick(0.25); sfx.play('R07', { gain: 0.8, rate: 0.84 + i * 0.04 }); sfx.play('R12', { gain: 0.4, rate: 1.05 }); return true; }
       if (name === 'cloud') { W.cloud.bob.kick(0.85); W.cloud.roll.kick(k * 0.4); sfx.play('R07', { gain: 0.4, rate: 1.2 }); return true; }

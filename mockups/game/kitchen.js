@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
 import { Glide, Soft, seeded } from './hero.js';
-import { Spring, clamp, lerp, ss } from './motion.js';
+import { Spring, clamp, lerp, ss, uprightTablet, tabletFrame } from './motion.js';
 import { islands } from './cells.js';
 import { lang, t as tr } from './lang.js';
 import { ruFelt } from './ru-title.js';
@@ -87,7 +87,7 @@ function bake(scope, stop = []) {
 }
 
   /* ---------- сцена мира ---------- */
-  const view = (a) => { if (a > 0.9) return { at: [7.95, 7.079, 15.931], to: [7.95, 3.85, 0], fov: 34 }; const D = 11.1 / (2 * Math.tan(19 * PI / 180) * a); return { at: [5.415, -0.26 + D * Math.sin(0.12), D * Math.cos(0.12)], to: [5.415, -0.26, 0], fov: 38 }; };
+  const view = (a) => { if (a > 0.9) return { at: [7.95, 7.079, 15.931], to: [7.95, 3.85, 0], fov: 34 }; const D = 11.1 / (2 * Math.tan(19 * PI / 180) * a); const v = { at: [5.415, -0.26 + D * Math.sin(0.12), D * Math.cos(0.12)], to: [5.415, -0.26, 0], fov: 38 }; if (uprightTablet()) { const Dp = 11.1 / (2 * Math.tan(19 * PI / 180) * 0.4618); return tabletFrame({ at: [5.415, -0.26 + Dp * Math.sin(0.12), Dp * Math.cos(0.12)], to: [5.415, -0.26, 0], fov: 38 }, [10, 97, 370, 436], innerHeight - 390); } return v; };
 
   let stageG, shelf, titlePatch, built, screenHidden = false;
   let rig = null, pickSets = [];
