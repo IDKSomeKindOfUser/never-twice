@@ -286,13 +286,30 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     return true;
   }
 
+  // Во что упирается хвост кота: поле и стоящие на нём вещи в покое. Ёлки гнутся сами, лист лежит плашмя.
+  const box3 = (b) => ({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z, top: b.max.y });
+  function solid() {
+    const boxes = [];
+    for (const it of items) {
+      if (it.kind === 'tree' || it.kind === 'rules') continue;
+      const all = new THREE.Box3(); it.holder.updateMatrix();
+      for (const q of it.v.parts) { const g = geos[q.mesh]; if (!g.boundingBox) g.computeBoundingBox(); all.union(g.boundingBox.clone().translate(new THREE.Vector3().fromArray(q.at))); }
+      boxes.push((it.box = box3(all.applyMatrix4(it.holder.matrix))));
+    }
+    return { slab: box3(new THREE.Box3().setFromObject(root.getObjectByName('field'))), boxes };
+  }
+
   // Хвост касается ёлок: ближайшая точка тянет пружину в сторону от себя, сила растёт с перекрытием.
   const TREE_MAX = THREE.MathUtils.degToRad(32), TREE_LIM = THREE.MathUtils.degToRad(35), TREE_TAU = 0.05;
   function nudge(points, dt) {
     const smooth = dt > 0 ? 1 - Math.exp(-dt / TREE_TAU) : 0;
     for (let k = 0; k < items.length; k++) {
       const it = items[k];
-      if (it.kind !== 'tree') continue;
+      if (it.kind !== 'tree') { // остальные вещи вздрагивают, когда хвост их задел
+        const b = it.box, on = !!b && points.some((p) => p.x > b.x0 - 1.8 && p.x < b.x1 + 1.8 && p.z > b.z0 - 1.8 && p.z < b.z1 + 1.8 && p.y < b.top + 1.8);
+        if (on && !it.touched) (it.o.a ?? it.o.c).push(0.045, 0.22);
+        it.touched = on; continue;
+      }
       const tx = it.holder.position.x, tz = it.holder.position.z, reach = it.v.radius * it.holder.scale.x + 0.9;
       let bd = Infinity, bx = 0, bz = 0;
       for (let i = 0; i < points.length; i++) { const p = points[i], dx = p.x - tx, dz = p.z - tz, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; bx = dx; bz = dz; } }
@@ -360,7 +377,7 @@ export async function makeBoard({ stage, phone = stage.phone }) {
   for (const it of items) if (it.kind === 'washer') Object.assign(it, { spin: 0, angle: 0, torque: new Impulse() });
   for (const it of items) if (it.kind === 'clock') it.phase = 0;
   update(0);
-  return { root, props, hit, poke, nudge, hover, appear, finish, update, probes, names: items.map((i) => i.name) };
+  return { root, props, hit, poke, nudge, solid, hover, appear, finish, update, probes, names: items.map((i) => i.name) };
 }
 
 /** Сумма плавных горбов силы без пружины: вращение барабана. */

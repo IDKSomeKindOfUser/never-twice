@@ -205,11 +205,63 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
   // Хвост: направление каждого звена в осях корня, на столе он лежит, а не проходит насквозь.
   const tail = [5, 6, 7, 8, 9, 10].map((n, i, all) => { const j = B(n), h = rest.get(j), e = i < 5 ? rest.get(B(all[i + 1])) : h.clone().add(V(0, -0.14, -0.4)), v = e.clone().sub(h); return { j, len: v.length(), up: Math.atan2(v.y, -v.z) }; });
   function solveTail(bends, yaw, wave, floor) {
-    let up = 0, turn = 0;
+    let up = 0, turn = 0; const poses = [], dirs = [];
     tail.forEach((t, i) => {
       up += bends[i]; turn += yaw + wave(i);
       const y = local(t.j).y, u = (floor + 0.55 - i * 0.03 - y) / t.len, lim = Math.asin((0.93 * u) / (1 + u ** 4) ** 0.25), raw = t.up + up, gap = raw - lim, a = lim + (gap + Math.hypot(gap, 0.16)) / 2; up = a - t.up;
-      setAbs(t.j, quat(UP, turn).multiply(quat(X1, a - t.up)));
+      poses.push(quat(UP, turn).multiply(quat(X1, a - t.up))); dirs.push(V(0, Math.sin(a), -Math.cos(a)).applyAxisAngle(UP, turn));
+      setAbs(t.j, poses[i]);
+    });
+    if (api.solid) swing(dirs, poses);
+  }
+  // Физика хвоста, когда заданы api.solid = { top: высота стола, slab: поле на нём, boxes: вещи }:
+  // точки звеньев тянутся к позе пружиной, ложатся на стол и поле, обходят вещи. Пока кот на столе, дальний край для
+  // хвоста — стенка: свесившийся хвост стол закрывает от камеры, и это выглядит как «сквозь стол».
+  const FLUFF = 1.2; // мех вокруг оси хвоста, в единицах сцены
+  const WALL = edge + 1, onTable = (base) => base.y > api.solid.top && base.z > edge;
+  let sim = null;
+  function keepOut(p, i, wall) {
+    const { top, slab, boxes } = api.solid, r = (0.55 - i * 0.03) * root.scale.x;
+    for (const b of boxes) {
+      const a = p.x - b.x0 + FLUFF, c = b.x1 + FLUFF - p.x, d = p.z - b.z0 + FLUFF, e = b.z1 + FLUFF - p.z, h = b.top + FLUFF - p.y, m = Math.min(a, c, d, e, h);
+      if (m <= 0) continue;
+      if (m === h) p.y += h; else if (m === a) p.x -= a; else if (m === c) p.x += c; else if (m === d) p.z -= d; else p.z += e;
+    }
+    if (wall) p.z = Math.max(p.z, WALL);
+    const on = p.x > slab.x0 - FLUFF && p.x < slab.x1 + FLUFF && p.z > slab.z0 - FLUFF && p.z < slab.z1 + FLUFF, dy = (on ? slab.top : top) + r - p.y;
+    if (dy > 0 && (wall || p.z > edge)) p.y += dy;
+  }
+  function swing(dirs, poses) {
+    const k = root.scale.x, base = world(local(tail[0].j)), goal = [base], wall = onTable(base);
+    let side = -1; // поза заворачивает хвост в эту сторону
+    tail.forEach((t, i) => {
+      const d = dirs[i].clone().applyAxisAngle(UP, S.yaw), len = t.len * k, g = goal[i].clone().addScaledVector(d, len);
+      if (Math.abs(d.x) > 0.3) side = Math.sign(d.x);
+      if (wall && g.z < WALL) { // упёрся в край: остаток звена идёт вдоль него
+        const flat = len * Math.hypot(d.x, d.z), dz = clamp(WALL - goal[i].z, -flat, flat);
+        g.set(goal[i].x + side * Math.sqrt(flat * flat - dz * dz), g.y, goal[i].z + dz);
+      }
+      goal.push(g);
+    });
+    const fresh = !sim || S.snap || sim.p[0].distanceTo(base) > 2 * k;
+    if (fresh) sim = { p: goal.map((g) => g.clone()), v: goal.map(() => V()) };
+    const move = base.clone().sub(sim.p[0]), was = sim.p.map((p) => p.clone()), dt = S.dt;
+    sim.p[0].copy(base);
+    if (!fresh) for (let i = 1; i < sim.p.length; i++) {
+      const p = sim.p[i], v = sim.v[i], w = 17 - i * 1.3; // кончик мягче корня
+      v.addScaledVector(goal[i].clone().sub(p), w * w * dt).divideScalar(1 + 1.8 * w * dt);
+      p.addScaledVector(move, 0.7).addScaledVector(v, dt);
+    }
+    for (let n = fresh ? 10 : 3; n > 0; n--) for (let i = 1; i < sim.p.length; i++) {
+      const p = sim.p[i], q = sim.p[i - 1], mid = p.clone().add(q).multiplyScalar(0.5), from = mid.clone();
+      keepOut(mid, i - 0.5, wall); if (i > 1) p.addScaledVector(mid.sub(from), 2); // середина звена тоже не входит в вещи
+      p.sub(q).setLength(tail[i - 1].len * k).add(q);
+      keepOut(p, i, wall); // выталкивание последним: лучше звено чуть длиннее, чем точка внутри вещи
+    }
+    if (!fresh) for (let i = 1; i < sim.p.length; i++) sim.v[i].copy(sim.p[i]).sub(was[i]).addScaledVector(move, -0.7).divideScalar(dt).clampLength(0, 40);
+    tail.forEach((t, i) => {
+      const d = sim.p[i + 1].clone().sub(sim.p[i]).normalize().applyAxisAngle(UP, -S.yaw);
+      setAbs(t.j, new THREE.Quaternion().setFromUnitVectors(dirs[i], d).multiply(poses[i]));
     });
   }
 
@@ -243,7 +295,7 @@ export function makeCat({ shells = 34, edge = -31 } = {}) {
 
   const drop = (key, v = false) => { const a = S[key]; S[key] = null; a?.done(v); };
   const api = {
-    root, shade, skin, fur, state: S, face: { setLids },
+    root, shade, skin, fur, state: S, face: { setLids }, solid: null,
     place(x, y, z, yaw = 0) { drop('path'); drop('jump'); drop('paw'); S.speed = S.turn = S.push = S.twist = S.lag = 0; for (const q of ['speed', 'turn', 'push', 'wait', 'hold', 'walk']) delete spr[q]; S.was = false; S.pos.set(x, y, z); S.yaw = yaw; S.rest = 0; plantAll(); S.snap = true; step(1e-4); S.snap = false; return api; },
     pose(name) { drop('path'); S.mode = name; return api; },
     walkTo(x, z) { return new Promise((done) => { drop('path'); S.mode = 'stand'; const p = S.jump ? S.jump.to : S.pos, away = 1.5 * root.scale.x;

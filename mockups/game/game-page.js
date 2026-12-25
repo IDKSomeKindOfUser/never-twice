@@ -82,6 +82,8 @@ let at = 'box', busy = false, seed = (Date.now() % 1e6) + 7;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), die = () => 1 + Math.floor(rnd() * 6);
 const setBusy = (b) => { busy = b; ui.setBusy(b); };
 const tableOn = (on) => { board.root.visible = hero.root.visible = dice.root.visible = on; };
+// хвост кота упирается в поле, вещи и фигурку
+const heroBox = { x0: 0, x1: 0, z0: 0, z1: 0, top: 0 }; { const s = board.solid(); s.boxes.push(heroBox); cat.solid = { top: TOP, ...s }; }
 play.place(0); hands.right.park(); hands.left.park(); dice.rest([5, 3]); cat.place(9.5, -8.6, -33, 0); ui.setScreen('box');
 stage.renderer.domElement.style.touchAction = 'none';
 /** Рисует сцену один раз со всеми скрытыми вещами: шейдеры и геометрия готовы заранее, в игре нет задержек. */
@@ -156,7 +158,7 @@ let job = 0, idle = 0; const LANE = -23;
 const act = async (f) => { const id = ++job; idle = 0; await f(() => id === job); };
 const catEnter = () => act(async (ok) => { if (calm) { cat.place(11, TOP, LANE, 0); cat.pose('sit'); return; } await cat.jumpTo(11, TOP, LANE, 0.25); if (ok()) cat.pose('sit'); });
 const roomToLie = () => Math.cos(cat.state.yaw) < 0.3; // мордой к полю кот не ложится: вытянутые лапы прошли бы сквозь фигурки
-const catWalk = (x, z) => { catStep.next = 45 + rnd() * 45; return act(async (ok) => { if (await cat.walkTo(clamp(x, -34, 34), clamp(z, -27, LANE)) && ok()) cat.pose(rnd() < 0.5 || !roomToLie() ? 'sit' : 'lie'); }); };
+const catWalk = (x, z) => { catStep.next = 45 + rnd() * 45; return act(async (ok) => { if (await cat.walkTo(clamp(x, -34, 34), clamp(z, -25, LANE)) && ok()) cat.pose(rnd() < 0.5 || !roomToLie() ? 'sit' : 'lie'); }); };
 function catStep(dt) {
   if (catStep.next === undefined) catStep.next = 45 + rnd() * 45;
   if (!catStep.tail) { const bones = cat.skin.skeleton.bones; catStep.tail = [5, 6, 7, 8, 9, 10].map((n) => bones.find((b) => b.name === `Bone.${String(n).padStart(3, '0')}`)); catStep.tailPts = catStep.tail.map(() => new THREE.Vector3()); }
@@ -167,6 +169,7 @@ function catStep(dt) {
     if (rnd() < 0.2) catWalk((rnd() - 0.5) * 50, LANE - rnd() * 5);
     else { const m = cat.state.mode, other = m === 'lie' ? 'sit' : 'lie'; if (m !== 'sit' && m !== 'lie') cat.pose('sit'); else if (rnd() < 0.5) cat.pose(other === 'lie' && !roomToLie() ? 'sit' : other); catStep.next = 45 + rnd() * 45; }
   }
+  { const h = hero.root.position; Object.assign(heroBox, { x0: h.x - 1.7, x1: h.x + 1.7, z0: h.z - 1.6, z1: h.z + 1.6, top: h.y + 4.1 }); }
   cat.update(dt);
   for (let i = 0; i < 6; i++) catStep.tail[i].getWorldPosition(catStep.tailPts[i]);
 }
