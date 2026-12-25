@@ -13,6 +13,15 @@ import r06_2 from './sounds/r06-2.mp3';
 import r07_1 from './sounds/r07-1.mp3';
 import r08_1 from './sounds/r08-1.mp3';
 import r08_2 from './sounds/r08-2.mp3';
+import r09_m1_1 from './sounds/r09-m1-1.mp3';
+import r09_m2_1 from './sounds/r09-m2-1.mp3';
+import r09_m2_2 from './sounds/r09-m2-2.mp3';
+import r09_m2_3 from './sounds/r09-m2-3.mp3';
+import r09_m3_1 from './sounds/r09-m3-1.mp3';
+import r09_m3_2 from './sounds/r09-m3-2.mp3';
+import r09_m4_1 from './sounds/r09-m4-1.mp3';
+import r09_m5_1 from './sounds/r09-m5-1.mp3';
+import r09_m6_1 from './sounds/r09-m6-1.mp3';
 import r10_1 from './sounds/r10-1.mp3';
 import r11_1 from './sounds/r11-1.mp3';
 import r11_2 from './sounds/r11-2.mp3';
@@ -20,6 +29,9 @@ import r12_1 from './sounds/r12-1.mp3';
 import r12_2 from './sounds/r12-2.mp3';
 import r12_3 from './sounds/r12-3.mp3';
 import r12_4 from './sounds/r12-4.mp3';
+import r12_m7_1 from './sounds/r12-m7-1.mp3';
+import r12_m7_2 from './sounds/r12-m7-2.mp3';
+import r12_m7_3 from './sounds/r12-m7-3.mp3';
 import r13_1 from './sounds/r13-1.mp3';
 import r13_2 from './sounds/r13-2.mp3';
 import r13_3 from './sounds/r13-3.mp3';
@@ -79,9 +91,16 @@ const files = {
   R06: [r06_1, r06_2],
   R07: [r07_1],
   R08: [r08_1, r08_2],
+  'R09:M1': [r09_m1_1],
+  'R09:M2': [r09_m2_1, r09_m2_2, r09_m2_3],
+  'R09:M3': [r09_m3_1, r09_m3_2],
+  'R09:M4': [r09_m4_1],
+  'R09:M5': [r09_m5_1],
+  'R09:M6': [r09_m6_1],
   R10: [r10_1],
   R11: [r11_1, r11_2],
   R12: [r12_1, r12_2, r12_3, r12_4],
+  'R12:M7': [r12_m7_1, r12_m7_2, r12_m7_3],
   R13: [r13_1, r13_2, r13_3, r13_4],
   R14: [r14_1, r14_2, r14_3, r14_4],
   R15: [r15_1, r15_2],
@@ -120,6 +139,10 @@ export const RECORDINGS = [
   { title: 'Heartbeat', author: 'nhaudio', url: 'https://freesound.org/people/nhaudio/sounds/185067/' },
   { title: 'Buzzing fly', author: 'SpinOpel', url: 'https://freesound.org/people/SpinOpel/sounds/817718/' },
   { title: 'Fast Ticking Slowing Down', author: 'PatrickLieberkind', url: 'https://freesound.org/people/PatrickLieberkind/sounds/212971/' },
+  { title: 'Tapping Wood 3', author: 'F.M.Audio', url: 'https://freesound.org/people/F.M.Audio/sounds/617054/' },
+  { title: 'Wooden Door Knock', author: 'djmawson', url: 'https://freesound.org/people/djmawson/sounds/622229/' },
+  { title: 'Astrarium_Metal_OneShot_012', author: 'AstrariumRecords', url: 'https://freesound.org/people/AstrariumRecords/sounds/884876/' },
+  { title: 'Plastic Tap', author: 'Cpfcfan10', url: 'https://freesound.org/people/Cpfcfan10/sounds/846553/' },
   { title: 'Swoosh Long', author: 'AleXZavesa', url: 'https://freesound.org/people/AleXZavesa/sounds/854088/' },
   { title: 'SqueakyDoor 15', author: 'Department64', url: 'https://freesound.org/people/Department64/sounds/661760/' },
   { title: 'Cloth Rubbing 1', author: 'CUDenverSound', url: 'https://freesound.org/people/CUDenverSound/sounds/486924/' },
@@ -130,7 +153,9 @@ export const sfx = {
   tap: null, // проверка подставляет сюда функцию и видит каждый вызов
   enable: engine.enable, disable: engine.disable, hidden: engine.hidden,
   /** Одиночный звук в кадр касания. o: { gain, rate, pan, delay, m }. m: материал M1…M7; есть запись «номер:материал», звучит она. */
-  play(id, o = {}) { if (still) return; sfx.tap?.('play', id, o.gain ?? 1, o.delay ?? 0); engine.play(o.m && files[`${id}:${o.m}`] ? `${id}:${o.m}` : id, o); },
+  play(id, o = {}) { if (still) return; sfx.tap?.('play', id, o.gain ?? 1, o.delay ?? 0); const own = o.m && `${id}:${o.m}`;
+    // Запись своего материала выбрана на слух, поэтому высоту, заданную ради различия вещей, ослабляем вчетверо.
+    if (files[own]) engine.play(own, { ...o, rate: 1 + ((o.rate ?? 1) - 1) / 4 }); else engine.play(id, o); },
   /** Длящийся звук. Возвращает { set(gain, rate), stop(время затухания) }. Остановить обязан тот, кто запустил. */
   loop(id, o = {}) {
     const l = engine.loop(id, o); let live = true; sfx.tap?.('loop', id, o.gain ?? 1, 0);
