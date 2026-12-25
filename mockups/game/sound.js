@@ -4,6 +4,7 @@ import { makeSfx } from './sfx.js';
 import r01_1 from './sounds/r01-1.mp3';
 import r02_1 from './sounds/r02-1.mp3';
 import r02_2 from './sounds/r02-2.mp3';
+import r03_1 from './sounds/r03-1.mp3';
 import r04_1 from './sounds/r04-1.mp3';
 import r04_2 from './sounds/r04-2.mp3';
 import r05_1 from './sounds/r05-1.mp3';
@@ -12,8 +13,13 @@ import r06_2 from './sounds/r06-2.mp3';
 import r07_1 from './sounds/r07-1.mp3';
 import r08_1 from './sounds/r08-1.mp3';
 import r08_2 from './sounds/r08-2.mp3';
+import r10_1 from './sounds/r10-1.mp3';
 import r11_1 from './sounds/r11-1.mp3';
 import r11_2 from './sounds/r11-2.mp3';
+import r12_1 from './sounds/r12-1.mp3';
+import r12_2 from './sounds/r12-2.mp3';
+import r12_3 from './sounds/r12-3.mp3';
+import r12_4 from './sounds/r12-4.mp3';
 import r13_1 from './sounds/r13-1.mp3';
 import r13_2 from './sounds/r13-2.mp3';
 import r13_3 from './sounds/r13-3.mp3';
@@ -32,6 +38,10 @@ import r16_5 from './sounds/r16-5.mp3';
 import r16_6 from './sounds/r16-6.mp3';
 import r17_1 from './sounds/r17-1.mp3';
 import r18_1 from './sounds/r18-1.mp3';
+import r19_1 from './sounds/r19-1.mp3';
+import r19_2 from './sounds/r19-2.mp3';
+import r19_3 from './sounds/r19-3.mp3';
+import r19_4 from './sounds/r19-4.mp3';
 import r20_1 from './sounds/r20-1.mp3';
 import r21_1 from './sounds/r21-1.mp3';
 import r22_1 from './sounds/r22-1.mp3';
@@ -63,18 +73,22 @@ import r37_3 from './sounds/r37-3.mp3';
 const files = {
   R01: [r01_1],
   R02: [r02_1, r02_2],
+  R03: [r03_1],
   R04: [r04_1, r04_2],
   R05: [r05_1],
   R06: [r06_1, r06_2],
   R07: [r07_1],
   R08: [r08_1, r08_2],
+  R10: [r10_1],
   R11: [r11_1, r11_2],
+  R12: [r12_1, r12_2, r12_3, r12_4],
   R13: [r13_1, r13_2, r13_3, r13_4],
   R14: [r14_1, r14_2, r14_3, r14_4],
   R15: [r15_1, r15_2],
   R16: [r16_1, r16_2, r16_3, r16_4, r16_5, r16_6],
   R17: [r17_1],
   R18: [r18_1],
+  R19: [r19_1, r19_2, r19_3, r19_4],
   R20: [r20_1],
   R21: [r21_1],
   R22: [r22_1],
@@ -106,6 +120,10 @@ export const RECORDINGS = [
   { title: 'Heartbeat', author: 'nhaudio', url: 'https://freesound.org/people/nhaudio/sounds/185067/' },
   { title: 'Buzzing fly', author: 'SpinOpel', url: 'https://freesound.org/people/SpinOpel/sounds/817718/' },
   { title: 'Fast Ticking Slowing Down', author: 'PatrickLieberkind', url: 'https://freesound.org/people/PatrickLieberkind/sounds/212971/' },
+  { title: 'Swoosh Long', author: 'AleXZavesa', url: 'https://freesound.org/people/AleXZavesa/sounds/854088/' },
+  { title: 'SqueakyDoor 15', author: 'Department64', url: 'https://freesound.org/people/Department64/sounds/661760/' },
+  { title: 'Cloth Rubbing 1', author: 'CUDenverSound', url: 'https://freesound.org/people/CUDenverSound/sounds/486924/' },
+  { title: 'Cushion pat', author: 'DJ Burnham', url: 'https://freesound.org/people/DJ%20Burnham/sounds/76778/' },
 ];
 
 export const sfx = {
