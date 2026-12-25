@@ -1,0 +1,222 @@
+// Сборка частей в одну игру: порядок сцен, камера, нажатия. Сами движения живут в модулях частей.
+import * as THREE from 'three';
+import { makeStage, TOP } from './stage.js';
+import { Spring, clamp } from './motion.js';
+import { cells, islands, COUNT } from './cells.js';
+import { makeCat } from './cat.js';
+import { makeHands } from './hands.js';
+import { makeBox } from './box.js';
+import { makeDice } from './dice.js';
+import { makeHero } from './hero.js';
+import { makeBoard } from './board.js';
+import { makePlay, makeSheet } from './play.js';
+import { makePrepka } from './prepka.js';
+import { makeRemotable } from './remotable.js';
+import { makeNasluh } from './nasluh.js';
+import { makeStack } from './stack.js';
+import { makeNight } from './night.js';
+import { makeBishkek } from './bishkek.js';
+import { makeKitchen } from './kitchen.js';
+import { makePost } from './post.js';
+import { makeUI } from './ui.js';
+import { t } from './lang.js';
+import { makePetting } from './touch.js';
+import { makeMusic } from './music.js';
+
+// Клавиатурные действия внутри миров: имена для poke() и короткие подписи кнопок.
+const KEY_POKES = {
+  prepka: [
+    { names: ['pot'], label: 'Stir the pot' }, { names: ['soup'], label: 'Touch the soup' }, { names: ['hat'], label: 'Toss the hat' }, { names: ['screen'], label: 'Tap the screen' },
+    { names: ['veg'], label: 'Flip a vegetable' }, { names: ['letter'], label: 'Shake the letters' }, { names: ['hero'], label: 'Touch the hero' },
+  ],
+  remotable: [
+    { names: ['wave'], label: 'Lift the waves' }, { names: ['door'], label: 'Open a door' }, { names: ['boat'], label: 'Rock the boat' }, { names: ['laptop'], label: 'Tap the laptop' },
+    { names: ['screen'], label: 'Tap the screen' }, { names: ['letter'], label: 'Shake the letters' }, { names: ['hero'], label: 'Touch the hero' },
+  ],
+  nasluh: [
+    { names: ['radio'], label: 'Press a radio button' }, { names: ['peg'], label: 'Nudge a peg' }, { names: ['headphones'], label: 'Adjust the headphones' },
+    { names: ['scarf'], label: 'Touch the scarf' }, { names: ['ball'], label: 'Roll the yarn ball' }, { names: ['hero'], label: 'Touch the hero' },
+  ],
+  stack: [{ names: ['item0'], label: 'Tug a thing on the line' }, { names: ['machine'], label: 'Spin the washer' }, { names: ['hero'], label: 'Touch the hero' }],
+  night: [{ names: ['bug'], label: 'Catch a bug' }, { names: ['jar'], label: 'Tap the jar' }, { names: ['laptop'], label: 'Tap the laptop' }, { names: ['lamp'], label: 'Switch the lamp' }, { names: ['hero'], label: 'Wake the hero' }],
+  bishkek: [
+    { names: ['clock'], label: 'Rock the clock' }, { names: ['yurt'], label: 'Open the yurt' }, { names: ['mountain0'], label: 'Nudge a mountain' }, { names: ['cloud'], label: 'Touch the cloud' }, { names: ['hero'], label: 'Touch the hero' },
+  ],
+  chore: [
+    { names: ['bag'], label: 'Shake the bag' }, { names: ['router'], label: 'Blink the router' }, { names: ['sock'], label: 'Swing the sock' }, { names: ['trash'], label: 'Step on the bin' },
+    { names: ['present'], label: 'Nudge the gift' }, { names: ['tag', 'plant'], label: 'Touch the plant' }, { names: ['can'], label: 'Pour from the can' }, { names: ['hero'], label: 'Touch the hero' },
+  ],
+  finish: [
+    { names: ['telegram'], label: 'Open Telegram' }, { names: ['github'], label: 'Open GitHub' }, { names: ['resume'], label: 'Open the résumé' }, { names: ['email'], label: 'Send an email' },
+    { names: ['mailbox'], label: 'Tap the mailbox' }, { names: ['flag'], label: 'Raise the flag' }, { names: ['hero'], label: 'Touch the hero' },
+  ],
+};
+const keyPokes = (id) => (KEY_POKES[id] || []).map((a) => ({ names: a.names, label: t(a.label) }));
+
+// Экран загрузки живёт в самой странице (tools/game/loader.html). На страницах отдельных частей его нет.
+const load = window.ntLoad ?? Object.assign(async () => {}, { done() {}, fail(e) { throw e; } });
+
+async function main() {
+await load(0.5, 'parts');
+const V = (x, y, z) => new THREE.Vector3(x, y, z), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let quiet = 0; // в спокойном режиме время мира идёт только после ввода: 2,5 с на нажатие, 0,6 с на прицеливание
+const wake = (sec) => { if (calm) quiet = Math.max(quiet, sec); };
+const canvas = document.querySelector('canvas'), stage = makeStage(canvas), { scene, camera, phone } = stage;
+const ui = makeUI({}), music = makeMusic({ base: location.pathname.includes('/parts/') ? '../music/' : 'music/' });
+ui.setGo(Object.entries(islands).map(([id, v]) => ({ id, label: `${t('Go to')} ${t(v.title)}` })));
+const [hands, dice, hero, board] = await Promise.all([makeHands({ stage, phone }), makeDice({ stage, phone }), makeHero({ stage, phone }), makeBoard({ stage, phone })]);
+await load(0.56);
+const box = await makeBox({ stage, phone }); await load(0.6, 'cat'); const play = await makePlay({ stage, phone, hands, dice, hero });
+{ const p = board.poke; board.poke = (name) => { if (calm) wake(2.5); return p(name); }; }
+const MAKE = { prepka: makePrepka, remotable: makeRemotable, nasluh: makeNasluh, stack: makeStack, night: makeNight, bishkek: makeBishkek, chore: makeKitchen, finish: makePost }, worlds = {};
+let world = null; // мир, в котором идёт сцена; null на поле
+const inWorld = () => !!world && world.mode !== 'board', drawn = () => !!world?.active;
+const cat = makeCat({ shells: phone ? 14 : 30 }); cat.root.scale.setScalar(3.4);
+const petting = makePetting({ hands, cat }), sheet = makeSheet({ stage, hands, sheet: board.props.rules, calm });
+hero.root.scale.setScalar(1.2);
+scene.add(hands.root, dice.root, hero.root, board.root, box.root, cat.root, cat.shade);
+
+// ---- состояние
+let at = 'box', busy = false, seed = (Date.now() % 1e6) + 7;
+const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), die = () => 1 + Math.floor(rnd() * 6);
+const setBusy = (b) => { busy = b; ui.setBusy(b); };
+const tableOn = (on) => { board.root.visible = hero.root.visible = dice.root.visible = on; };
+play.place(0); hands.right.park(); hands.left.park(); dice.rest([5, 3]); cat.place(9.5, -8.6, -33, 0); ui.setScreen('box');
+stage.renderer.domElement.style.touchAction = 'none';
+/** Рисует сцену один раз со всеми скрытыми вещами: шейдеры и геометрия готовы заранее, в игре нет задержек. */
+const heat = async (sc) => { const was = []; sc.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); await stage.renderer.compileAsync(sc, camera); await load(0); stage.renderer.render(sc, camera); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } };
+const names = Object.keys(MAKE); for (const [i, id] of names.entries()) { await load(0.62 + 0.32 * i / names.length, 'sew'); const w = worlds[id] = MAKE[id]({ stage, phone, hero }); await load(0); await w.warm(); w.root.add(hero.root); await heat(w.scene); scene.add(hero.root); }
+// Спокойный режим считает вводом нажатия и poke в текущем мире, а point() — движение мыши для фонарика.
+for (const w of Object.values(worlds)) {
+  const pk = w.poke; w.poke = (name, x) => { if (calm && world === w) wake(2.5); return pk(name, x); };
+  if (w.point) { const pt = w.point; w.point = (x, y) => { if (calm && world === w) wake(0.6); return pt(x, y); }; }
+}
+await load(0.95, 'set'); await heat(scene); hands.right.park(); hands.left.park(); tableOn(false); // все шейдеры собраны до начала игры
+
+// ---- камера: её целиком ведёт текущая сцена, сверху только слабый сдвиг за курсором
+const mx = new Spring(0, 0.8), my = new Spring(0, 0.8), free = new Spring(1, 0.7), a0 = V(0, 0, 0); let shot = stage.view('box');
+function cameraStep(dt) {
+  mx.update(dt); my.update(dt); const led = sheet.out || box.busy || inWorld(); free.to(led || calm ? 0 : 1).update(dt);
+  shot = box.camera() ?? (inWorld() ? world.camera() : at === 'box' && !box.time ? stage.view('box') : play.camera(stage.view('board')));
+  const near = petting.near; if (near && at !== 'inside' && at !== 'out') { const s = cat.state.pos, m = (v, g, k) => v.map((x, i) => x + (g[i] - x) * k * near); shot = { at: m(shot.at, [s.x, s.y + 14, s.z + 26], 0.5), to: m(shot.to, [s.x, petting.head.y - 3, s.z], 0.62), fov: shot.fov }; }
+  a0.set(...shot.at); a0.x += mx.x * 1.4 * free.x; a0.y += my.x * 0.8 * free.x; stage.look(a0.toArray(), shot.to, shot.fov);
+}
+
+// ---- ход игры
+box.onCover = (past) => { tableOn(past); if (past) { play.place(0); board.appear(); } };
+let hurry = calm, turn = 0;
+/** Доводит до конца всё, что сейчас движется. */
+const settle = () => { box.finish(); play.finish(); board.finish(); world?.finish(); sheet.finish(); dice.finish(); };
+/** Запускает действие; если зритель попросил пропустить ход, сразу доводит его до конца. */
+const run = (f) => { const p = f(); if (hurry) settle(); return p; };
+const skip = () => { if (at === 'sheet') return putBack(); hurry = true; settle(); };
+const free4 = () => { hurry = calm; setBusy(false); };
+async function start() {
+  if (at !== 'box' || busy) return; setBusy(true);
+  await run(() => box.open(hands)); at = 'board'; ui.setScreen('board'); free4(); catEnter();
+}
+const split = (n) => { const a = clamp(1 + Math.floor(rnd() * 6), Math.max(1, n - 6), Math.min(6, n - 1)); return [a, n - a]; };
+const things = (id) => { const v = islands[id]; return board.names.filter((n) => { const p = board.props[n].position; return !/^(tree|spool|rules)/.test(n) && Math.hypot((p.x - v.x) / v.rx, (p.z - v.z) / v.rz) < 1.25; }); };
+async function travel(target, values) {
+  if (at !== 'board' || busy) return; const my = ++turn; setBusy(true); board.hover(null); petting.drop();
+  if (values) { await run(() => play.throwDice(values)); ui.roll(values); }
+  if (target !== play.cell) await run(() => play.moveTo(target));
+  const id = cells[target].island;
+  if (worlds[id]) {
+    world = worlds[id]; at = 'inside'; panel = id; ui.setPokes(keyPokes(id)); music.scene(id); ui.setDiving(true); const inside = run(() => world.enter({ from: shot }));
+    await inside; if (turn !== my) return;
+  } else if (id) { for (const n of things(id)) board.poke(n); ui.say(`${t('You landed on')} ${t(islands[id].title)}.`); }
+  else ui.say(t('An empty space. Roll again.'));
+  free4();
+}
+const roll = () => { const v = [die(), die()]; return travel((play.cell + v[0] + v[1]) % COUNT, v); };
+const go = (id) => { const t = islands[id].cell, n = t - play.cell; return travel(t, n >= 2 && n <= 12 ? split(n) : null); };
+let panel = null; // карточка проекта ждёт, пока камера окажется внутри
+async function leave() {
+  if (at !== 'inside') return; const my = ++turn; panel = null; ui.closeProject(); ui.setPokes(null); music.scene('board'); at = 'out'; setBusy(true);
+  await run(() => world.exit({ to: stage.view('board') })); if (turn !== my) return; world = null; at = 'board'; ui.setScreen('board'); free4();
+}
+ui.on('start', start); ui.on('roll', roll); ui.on('go', (id) => go(id.replace('-', ''))); ui.on('skip', skip); ui.on('exit', leave); ui.on('sound', (on) => { if (typeof on !== 'boolean' || on !== music.on) music.toggle(); }); ui.on('again', async () => { await leave(); travel(0); });
+worlds.night.oncatch = (n) => ui.setNote(n < 3 ? `${n} ${t('of 3 bugs caught.')}` : t('All three caught. Good night.'));
+
+// ---- листок правил: руки подносят его к глазам, нажатие или Escape кладёт обратно
+async function readRules() {
+  if (at !== 'board' || busy) return; petting.drop(); at = 'sheet'; busy = true; ui.setHolding(true); board.hover(null); ui.say(t('The rules sheet is in your hands. Press Escape to put it back.'));
+  const ok = await run(() => sheet.take()); if (ok && at === 'sheet' && camera.aspect < 0.8) ui.openRules(); // на узком экране буквы на листке мелкие, текст открывается крупно
+}
+async function putBack() { if (at !== 'sheet') return; const ok = await run(() => sheet.back()); if (ok && !sheet.out) { at = 'board'; ui.setHolding(false); free4(); } }
+ui.on('rulesclose', putBack); addEventListener('keydown', (e) => { if (e.key === 'Escape') putBack(); });
+/** Рука гладит кота; если руки заняты или движение выключено, кот отвечает сам. */
+function petCat() { if (calm) wake(2.5); idle = 0; if (busy || calm || cat.state.jump) return cat.pet(); if (cat.state.path) { job++; cat.pose('sit'); } petting.pet(); }
+
+// ---- кот: запрыгивает на стол за полем и живёт там
+let job = 0, idle = 0; const LANE = -23;
+const act = async (f) => { const id = ++job; idle = 0; await f(() => id === job); };
+const catEnter = () => act(async (ok) => { if (calm) { cat.place(11, TOP, LANE, 0); cat.pose('sit'); return; } await cat.jumpTo(11, TOP, LANE, 0.25); if (ok()) cat.pose('sit'); });
+const roomToLie = () => Math.cos(cat.state.yaw) < 0.3; // мордой к полю кот не ложится: вытянутые лапы прошли бы сквозь фигурки
+const catWalk = (x, z) => { catStep.next = 45 + rnd() * 45; return act(async (ok) => { if (await cat.walkTo(clamp(x, -34, 34), clamp(z, -27, LANE)) && ok()) cat.pose(rnd() < 0.5 || !roomToLie() ? 'sit' : 'lie'); }); };
+function catStep(dt) {
+  if (catStep.next === undefined) catStep.next = 45 + rnd() * 45;
+  if (!catStep.tail) { const bones = cat.skin.skeleton.bones; catStep.tail = [5, 6, 7, 8, 9, 10].map((n) => bones.find((b) => b.name === `Bone.${String(n).padStart(3, '0')}`)); catStep.tailPts = catStep.tail.map(() => new THREE.Vector3()); }
+  idle += dt;
+  if (at !== 'board' || petting.busy) { idle = 0; if (petting.busy && !catStep.pet) { catStep.pet = true; catStep.next = 45 + rnd() * 45; } } else catStep.pet = false;
+  if (at === 'board' && !calm && idle >= catStep.next && !cat.state.path && !cat.state.jump) {
+    idle = 0;
+    if (rnd() < 0.2) catWalk((rnd() - 0.5) * 50, LANE - rnd() * 5);
+    else { const m = cat.state.mode, other = m === 'lie' ? 'sit' : 'lie'; if (m !== 'sit' && m !== 'lie') cat.pose('sit'); else if (rnd() < 0.5) cat.pose(other === 'lie' && !roomToLie() ? 'sit' : other); catStep.next = 45 + rnd() * 45; }
+  }
+  cat.update(dt);
+  for (let i = 0; i < 6; i++) catStep.tail[i].getWorldPosition(catStep.tailPts[i]);
+}
+
+// ---- нажатия
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(), ball = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8));
+const shoot = (e) => { ptr.set((e.clientX / innerWidth) * 2 - 1, 1 - (e.clientY / innerHeight) * 2); ray.setFromCamera(ptr, camera); };
+const overCat = () => { const s = cat.state, y = s.mode === 'lie' ? 5.5 : 8.5; ball.position.set(s.pos.x + Math.sin(s.yaw) * 2, s.pos.y + y, s.pos.z + Math.cos(s.yaw) * 2); ball.scale.set(7, y, 7); ball.updateMatrixWorld(); return ray.intersectObject(ball).length > 0; };
+/** Вещь ответила: контакт открывается по строке-идентификатору, иначе строка становится заметкой. */
+const pokeWorld = (name, x = 0) => { const told = world.poke(name, x); if (typeof told === 'string' && !ui.contact(told)) ui.setNote(t(told)); };
+/** Нажатие внутри мира: вещь отвечает, в Stack называет технологию, в Chore шутит, в Finish открывает контакт. */
+const touchWorld = () => { world.point?.(ptr.x, ptr.y); const n = world.pick(ptr.x, ptr.y); if (n) pokeWorld(n, ptr.x); };
+ui.on('poke', (names) => { if (at !== 'inside' || busy || !world) return; for (const n of names) pokeWorld(n, 0); });
+canvas.addEventListener('pointermove', (e) => {
+  shoot(e); mx.to(ptr.x); my.to(ptr.y); let hot = false;
+  if (at === 'box') { hot = ray.intersectObject(box.root, true).length > 0; box.hover?.(hot); }
+  else if (at === 'board' && !busy) { const h = board.hit(ray); board.hover(h?.island ?? null); hot = !!h || ray.intersectObject(dice.root, true).length > 0; }
+  if (at === 'board') { const c = overCat(); hot ||= c; if (c && e.buttons && !petting.busy) petCat(); } if (at === 'inside') { world.point?.(ptr.x, ptr.y); hot = !!world.pick(ptr.x, ptr.y); };
+  const t = ray.intersectObject(stage.table)[0]; cat.lookAt(t ? t.point.setY(1) : ray.ray.at(50, V(0, 0, 0))); canvas.style.cursor = hot ? 'pointer' : 'default';
+});
+canvas.addEventListener('click', (e) => {
+  shoot(e); if (at === 'box') { if (ray.intersectObject(box.root, true).length) start(); return; }
+  if (at === 'inside') { return touchWorld(); } if (at === 'sheet') return putBack(); if (at !== 'board') return;
+  const h = board.hit(ray); if (h) { if (h.prop === 'rules') return readRules(); if (h.prop) board.poke(h.prop); if (h.island && !busy) go(h.island); return; }
+  if (!busy && ray.intersectObject(dice.root, true).length) return roll();
+  if (overCat()) return petCat();
+  const t = ray.intersectObject(stage.table)[0]; if (t && t.point.z < -15) catWalk(t.point.x, t.point.z);
+});
+
+addEventListener('pointerdown', () => wake(2.5), { capture: true, passive: true });
+addEventListener('keydown', () => wake(2.5), { capture: true, passive: true });
+
+// Герой обновляется внутри world.update: на поле и в мире это одна и та же фигурка.
+function step(dt) {
+  if (window.part?.after > 0 && (window.part.after -= dt) <= 0) putBack();
+  let adt = dt;
+  if (calm) {
+    quiet = Math.max(0, quiet - dt);
+    const moving = box.busy || play.busy || (sheet.out && !sheet.read) || (world && (world.mode === 'enter' || world.mode === 'exit'));
+    if (!quiet && !moving) adt = 0;
+  }
+  box.update(adt); const table = !drawn(); if (table) play.update(adt); petting.update(adt); sheet.update(adt); hands.update(adt); dice.update(adt); if (table) { board.update(adt); catStep(adt); board.nudge(catStep.tailPts, adt); } (world ?? worlds.prepka).update(adt);
+  if (panel && drawn()) { ui.openProject(panel); panel = null; } cameraStep(dt);
+}
+const render = () => stage.renderer.render(drawn() ? world.scene : scene, camera);
+stage.render = render;
+addEventListener('resize', () => { stage.size(); for (const w of Object.values(worlds)) w.resize(); sheet.resize(); });
+const probes = () => ({ ...sheet.probes(), левая: hands.left.grip.getWorldPosition(V(0, 0, 0)).toArray(), камера: camera.position.toArray(), фигурка: hero.root.getWorldPosition(V(0, 0, 0)).toArray(), кот: cat.root.position.toArray(), рука: hands.right.grip.getWorldPosition(V(0, 0, 0)).toArray(), крышка: box.lid.getWorldPosition(V(0, 0, 0)).toArray() });
+window.game = { stage, cat, hands, box, dice, hero, board, play, worlds, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };
+const jump = (cell) => { box.open(hands); settle(); at = 'board'; ui.setScreen('board'); play.place(cell); cat.place(11, TOP, LANE, 0); cat.pose('sit'); };
+window.part = { stage, step, probes, render, scenes: { pet: { dur: 7, start: () => { jump(0); petCat(); } }, petLie: { dur: 7, start: () => { jump(0); cat.pose('lie'); cat.finish(); petCat(); } }, sheet: { dur: 7, start: () => { jump(0); readRules().then(() => { window.part.after = 0.9; }); } }, open: { dur: 7, start }, roll: { dur: 9, start: () => { jump(0); travel(5, [2, 3]); } }, toPrepka: { dur: 12, start: () => { jump(0); go('prepka'); } }, out: { dur: 4, start: () => { jump(islands.prepka.cell); world = worlds.prepka; world.enter({}); world.finish(); at = 'inside'; leave(); } } } };
+if (!new URLSearchParams(location.search).has('debug')) { let last = performance.now(); stage.renderer.setAnimationLoop((t) => { const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; step(dt); render(); }); }
+document.body.classList.add('ready'); load.done();
+}
+main().catch(load.fail);

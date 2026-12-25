@@ -1,0 +1,11 @@
+/refs/
+node_modules/
+/.work/
+/HANDOFF.md
+/HISTORY.md
+/.taste-skill/
+# Собирается командой tools/game/build.mjs
+/mockups/parts/
+# Рабочие заметки, в открытый репозиторий не нужны
+/PLAN.md
+/plans/

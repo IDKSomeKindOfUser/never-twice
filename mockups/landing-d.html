@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alisher, full-stack developer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@0,500;0,700;1,600;1,700&display=swap">
+<style>
+:root { --paper: #faf5e9; --ink: #14141a; --red: #ab3326; --serif: Gelasio, Georgia, serif; --sans: "Segoe UI", system-ui, sans-serif; }
+* { box-sizing: border-box; margin: 0; }
+body { background: var(--paper); color: var(--ink); font: 400 1.125rem/1.55 var(--sans); overflow-x: clip; }
+canvas { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; opacity: 0; transition: opacity .6s; }
+.ready canvas { opacity: 1; }
+.pin { position: sticky; top: 0; height: 100svh; padding: clamp(1.5rem, 5vw, 5rem); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; }
+#top { height: 250vh; } #prepka { height: 210vh; } #night { height: 100vh; transition: color .25s; }
+.dark #night, .no-3d #night { color: var(--paper); }
+h1 { font: italic 700 clamp(5rem, 12.4vw, 13rem)/.86 var(--serif); letter-spacing: -.035em; }
+h2 { font: 700 clamp(3.25rem, 8vw, 7.5rem)/.95 var(--serif); letter-spacing: -.03em; }
+#night h2 { font-size: clamp(2.5rem, 5vw, 5rem); line-height: 1.04; max-width: 11ch; }
+.role { margin-top: 1.4rem; font: 500 clamp(1.25rem, 2vw, 1.75rem)/1.35 var(--serif); max-width: 24ch; }
+.text { margin-top: 1.25rem; max-width: 34ch; }
+.acts { display: flex; flex-wrap: wrap; gap: .75rem 1.75rem; align-items: center; margin-top: 2rem; }
+a { color: inherit; text-underline-offset: .3em; text-decoration-thickness: 1.5px; }
+.btn { background: var(--red); color: #fff; padding: .85rem 1.5rem; border-radius: .6rem; text-decoration: none; font-weight: 600; transition: background .18s, transform .18s; }
+.btn:hover { background: #8d271c; } .btn:active { transform: scale(.97); }
+:focus-visible { outline: 3px solid var(--red); outline-offset: 4px; border-radius: .3rem; }
+#night :focus-visible { outline-color: var(--paper); }
+.shot { display: block; width: min(30vw, 420px); margin-top: 2rem; border: 2px solid var(--ink); border-radius: .75rem; }
+.no-3d #night { background: var(--ink); }
+@media (max-width: 759px) {
+  .pin { justify-content: flex-start; padding: 2rem 1.375rem; }
+  body { font-size: 1.0625rem; }
+  h1 { font-size: 25vw; }
+  .shot { display: none; }
+  .role { margin-top: 1rem; } .acts { margin-top: 1.25rem; }
+}
+</style>
+</head>
+<body>
+<canvas aria-hidden="true"></canvas>
+<main>
+  <section id="top"><div class="pin">
+    <h1>Alisher</h1>
+    <p class="role">Full-stack developer. If a chore annoys me twice, it becomes an app.</p>
+    <p class="acts"><a class="btn" href="https://t.me/Akuma_ali">Message me on Telegram</a><a href="#prepka">See the projects</a></p>
+  </div></section>
+  <section id="prepka"><div class="pin">
+    <h2>Prepka</h2>
+    <p class="role">Plan meals for the week.</p>
+    <p class="text">Builds a weekly menu, a shopping list and a cooking plan around your calories and budget.</p>
+    <img class="shot" alt="Prepka's week screen with the menu, cooking and shopping cards">
+    <p class="acts"><a class="btn" href="https://meal-prep-orpin-one.vercel.app">Open Prepka</a></p>
+  </div></section>
+  <section id="night"><div class="pin">
+    <h2>My cat reviews the code, I just press the keys.</h2>
+    <p class="text">TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, Docker</p>
+    <p class="acts"><a class="btn" href="https://t.me/Akuma_ali">Message me on Telegram</a></p>
+  </div></section>
+</main>
+<script src="shared/kit.js"></script>
+<script src="shared/stage.js"></script>
+<script>
+const { THREE } = KIT;
+const { V, range, pose, holdSpoon, lightScreen, blink, start } = STAGE;
+document.querySelector('.shot').src = KIT.shots.prepka;
+
+start({
+  canvas: document.querySelector('canvas'),
+  setup({ scene, renderer, models: m }) {
+    const DAY = new THREE.Color('#faf5e9'), NIGHT = new THREE.Color('#171a2b');
+    scene.background = DAY.clone();
+    const sky = new THREE.HemisphereLight('#ffffff', '#cfd3ea', 1.5);
+    const sun = new THREE.DirectionalLight('#fff4e0', 2.3);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5 });
+    sun.shadow.radius = 6; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
+    scene.add(sky, sun, sun.target);
+
+    // Один длинный стол: камера едет вдоль него от сцены к сцене.
+    const table = new THREE.Mesh(new KIT.RoundedBoxGeometry(60, 0.3, 4.4, 4, 0.06), new THREE.MeshStandardMaterial({ color: '#cfc3a8', roughness: 0.95 }));
+    table.name = 'Table'; table.position.set(10, -0.15, 0.2); table.receiveShadow = true;
+    const world = new THREE.Group();
+    world.add(table); scene.add(world);
+
+    const h1 = pose(m.Hero.clone(true));
+    world.add(h1);
+
+    // Prepka
+    const h2 = pose(m.Hero.clone(true), { R: [[-1.95, 0, 0.1], [-0.15, 0, 0]] });
+    h2.position.set(9, 0, 0); h2.rotation.y = 0.95;
+    h2.getObjectByName('HeroHead').rotation.set(0.12, 0, 0);
+    const pot = m.Pot; pot.scale.setScalar(0.92); pot.position.set(10.35, 0, 0.62);
+    const spoon = m.Spoon;
+    const tomatoes = [[8.75, 1.25, 1], [9.2, 1.5, 0.8], [11.45, 1.15, 0.9]].map(([x, z, k], i) => {
+      const t = m.Tomato.clone(true); t.position.set(x, 0, z); t.scale.setScalar(k * 1.15); t.rotation.y = i * 2; return t;
+    });
+    world.add(h2, pot, spoon, ...tomatoes);
+    // Пар рисуем чернильными завитками, как в профиле.
+    const curl = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0, 0), V(0.09, 0.14, 0), V(-0.05, 0.3, 0), V(0.05, 0.46, 0)]), 30, 0.017, 8);
+    const steam = [-0.25, 0.05, 0.32].map((x, i) => {
+      const w = new THREE.Mesh(curl, new THREE.MeshBasicMaterial({ color: '#b9835a', transparent: true }));
+      w.userData = { x: 10.35 + x, i }; world.add(w); return w;
+    });
+
+    // Ночь
+    const h3 = pose(m.Hero.clone(true), { R: [[-1.0, 0, 0.12], [-0.75, 0, 0]] });
+    h3.position.set(18.6, 0, -0.1); h3.rotation.y = 0.75;
+    const cat = m.Cat; cat.scale.setScalar(0.82); cat.position.set(20.05, 0, 0.35); cat.rotation.y = 0.75;
+    const lap = m.Laptop; lap.position.set(21.55, 0, 0.75); lap.rotation.y = -0.95;
+    lap.getObjectByName('LaptopLid').rotation.x = -0.2;
+    lightScreen(lap, ['#20263c', '#f3e7cf', '#e8794f', '#9fc08d', '#8fb2e8']);
+    world.add(h3, cat, lap);
+    const glow = new THREE.PointLight('#cfe0ff', 0, 7, 1.3); glow.position.set(21.0, 1.0, 2.1);
+    const moon = new THREE.DirectionalLight('#8ea6ff', 0); moon.position.set(16, 5, -5); moon.target = lap;
+    scene.add(glow, moon);
+    steam.forEach((w) => w.removeFromParent());
+    KIT.addOutline(world, { width: 0.0024, color: '#14141a' });
+    world.add(...steam);
+
+    const wide = [
+      { pos: V(0, 1.35, 7.4), at: V(0, 0.98, 0), shift: [0.25, 0.07] },
+      { pos: V(0.3, 1.25, 6.6), at: V(0, 1.02, 0), shift: [0.25, 0.07] },
+      { pos: V(10.5, 2.0, 8.4), at: V(10.0, 0.8, 0.2), shift: [0.21, 0.07] },
+      { pos: V(20.3, 1.75, 11.4), at: V(20.1, 0.82, 0.2), shift: [0.225, 0.09] },
+    ];
+    const phone = [
+      { pos: V(0, 1.4, 12.5), at: V(0, 0.98, 0), shift: [0, 0.25] },
+      { pos: V(0.3, 1.3, 11), at: V(0, 1.0, 0), shift: [0, 0.23] },
+      { pos: V(10.4, 2.6, 16), at: V(10.0, 0.8, 0.2), shift: [0, 0.24] },
+      { pos: V(20.3, 2.4, 20), at: V(20.15, 0.8, 0.2), shift: [0, 0.24] },
+    ];
+    const head = h1.getObjectByName('HeroHead'), catHead = cat.getObjectByName('CatHead'), tail = cat.getObjectByName('CatTail');
+    return {
+      views: { wide, phone },
+      tick({ s, time, pointer }) {
+        const turn = range(s, 0.05, 0.95);
+        h1.rotation.y = Math.PI * (1 - turn) + 0.0;
+        head.rotation.y = (1 - turn) * turn * 1.6 + turn * pointer.x * 0.4 - 0.18 * turn;
+        head.rotation.x = turn * pointer.y * 0.16;
+        head.rotation.z = Math.sin(time * 0.9) * 0.025;
+        blink(h1, time); blink(h2, time + 1.3); blink(h3, time + 2.2);
+
+        const a = time * 2.1 + s * 5;
+        h2.getObjectByName('HeroArmR').rotation.x = -1.95 + Math.sin(a) * 0.05;
+        h2.getObjectByName('HeroHead').rotation.z = Math.sin(a) * 0.03;
+        holdSpoon(spoon, h2, 'R', V(10.35 + Math.cos(a) * 0.2, 0.36, 0.62 + Math.sin(a) * 0.2));
+        for (const w of steam) {
+          const k = (time * 0.32 + w.userData.i * 0.37) % 1;
+          w.position.set(w.userData.x + Math.sin(time + w.userData.i) * 0.03, 0.78 + k * 0.55, 0.5);
+          w.material.opacity = Math.sin(k * Math.PI);
+        }
+
+        const n = range(s, 2.12, 2.7);
+        document.documentElement.classList.toggle('dark', n > 0.45);
+        scene.background.lerpColors(DAY, NIGHT, n);
+        sky.intensity = 1.5 - 1.22 * n; sun.intensity = 2.3 * (1 - n);
+        scene.environmentIntensity = 0.35 - 0.31 * n;
+        glow.intensity = 7.5 * n; moon.intensity = 1.1 * n;
+        const cx = s < 2 ? s * 5 - 0.5 : 10 + (s - 2) * 10;
+        const near = s < 1 ? 0 : s < 2 ? (s - 1) * 10 : cx;
+        sun.position.set(near - 3.5, 6, 4.5); sun.target.position.set(near, 0, 0);
+        catHead.rotation.y = 0.25 + Math.sin(time * 0.6) * 0.28 - 0.45; catHead.rotation.x = 0.08;
+        tail.rotation.z = Math.sin(time * 1.4) * 0.22;
+        h3.getObjectByName('HeroHead').rotation.set(0.1, 0.1 + Math.sin(time * 0.5) * 0.08, 0);
+        h3.getObjectByName('HeroForeR').rotation.x = -0.75 + Math.sin(time * 11) * 0.03 * n;
+      },
+    };
+  },
+});
+</script>
+</body>
+</html>

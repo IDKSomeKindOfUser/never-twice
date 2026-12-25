@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alisher · Full-stack developer</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,wght@0,400;0,600;1,600&amp;display=swap">
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --paper: #faf5e9;
+      --ink: #14141a;
+      --brick: #ab3326;
+      --pad: clamp(24px, 6vw, 112px);
+      --line: 1.4;
+      color: var(--ink);
+      background: var(--paper);
+      font: 18px/var(--line) Arial, sans-serif;
+    }
+    body, h1, h2, p, ul, figure { margin: 0; }
+    h1, h2 { font-weight: 600; line-height: 1; }
+    a { color: inherit; text-decoration: none; }
+    a:focus-visible { outline: 3px solid currentColor; outline-offset: 6px; }
+    a:hover { text-decoration: underline; text-underline-offset: .2em; }
+    .action {
+      display: inline-flex;
+      align-items: center;
+      gap: .55em;
+      min-height: 46px;
+      font-weight: 600;
+    }
+    .action span { font-size: 1.3em; line-height: 1; }
+    .scene { position: relative; }
+    .panel {
+      position: relative;
+      display: grid;
+      align-items: center;
+      padding: clamp(32px, 6vh, 80px) var(--pad);
+      min-height: 100svh;
+      isolation: isolate;
+    }
+    .art {
+      display: none;
+      position: relative;
+      align-self: stretch;
+      min-height: 0;
+      min-width: 0;
+      pointer-events: none;
+    }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .live .art { display: block; }
+    .live .scene { height: 200svh; }
+    .live .panel { position: sticky; top: 0; height: 100svh; }
+    .copy, .identity, .links, .preview { position: relative; z-index: 1; }
+    .night { color: var(--paper); background: var(--ink); }
+    .stack {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .3em 1em;
+      padding: 0;
+      list-style: none;
+      font-size: clamp(15px, 1.2vw, 20px);
+    }
+    .preview {
+      display: block;
+      width: 100%;
+      max-width: 610px;
+      overflow: hidden;
+      background: white;
+    }
+    .preview img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top; }
+    .preview[hidden] { display: none; }
+    .live .preview { aspect-ratio: 1.83; }
+    .description { max-width: 44ch; }
+    .description, .stack { margin-top: 1em; }
+    .night .action { margin-top: 1.2em; }
+    .links { display: flex; flex-wrap: wrap; align-items: center; gap: .25em 1.4em; }
+    body:not(.live) .panel {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 1.5em;
+    }
+    body:not(.live) .preview { width: min(100%, 560px); }
+    body:not(.live) .copy { align-self: auto; }
+    body:not(.live) .links { display: flex; }
+    body:not(.live) .intro .message { display: inline-flex; }
+    @media (max-width: 800px) {
+      :root { --pad: clamp(20px, 6vw, 48px); font-size: 16px; }
+      .panel { padding-block: 28px; }
+      .live .panel { min-height: 700px; gap: 12px; }
+      .live .scene { min-height: 1400px; }
+      .live .preview { max-width: 430px; aspect-ratio: 2; }
+      .description, .stack { margin-top: .65em; }
+      .night .action { margin-top: .8em; }
+      .links { gap: .25em 1em; }
+      .stack { font-size: 14px; }
+    }
+    @media (min-width: 801px) and (max-height: 720px) {
+      .live .panel { min-height: 660px; }
+      .live .scene { min-height: 1320px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .live .scene, .live .panel { height: auto; }
+      .live .scene { min-height: 0; }
+      .live .panel { position: relative; }
+      .live .art { min-height: min(60svh, 42vw); }
+    }
+    @media (prefers-reduced-motion: reduce) and (max-width: 800px) {
+      .live .art { min-height: min(42svh, 85vw); }
+      .live .kitchen .art { min-height: min(35svh, 74vw); }
+    }
+    :root {
+      font-family: "Source Serif 4", Georgia, serif;
+      --pad: clamp(32px, 7vw, 130px);
+    }
+    .panel {
+      grid-template-columns: 46% 52%;
+      column-gap: 2%;
+      grid-template-areas: "copy art";
+    }
+    .intro .panel {
+      grid-template-areas: "id art" "copy art" "links art";
+      grid-template-rows: 1fr auto 1fr;
+    }
+    body:not(.live) .intro .panel { align-items: center; }
+    body:not(.live) .intro .identity, body:not(.live) .links { align-self: center; }
+    .identity { grid-area: id; align-self: end; }
+    .identity p {
+      margin-top: .6em;
+      font-size: clamp(17px, 1.55vw, 26px);
+      font-style: italic;
+    }
+    h1 { font-size: clamp(84px, 10.1vw, 210px); font-style: italic; letter-spacing: -.06em; }
+    h2 { font-size: clamp(60px, 7vw, 132px); letter-spacing: -.05em; }
+    .copy { grid-area: copy; }
+    .intro .copy { margin-block: clamp(30px, 6vh, 70px) 1.5em; }
+    .line { font-size: clamp(28px, 3.2vw, 64px); line-height: 1.15; letter-spacing: -.035em; }
+    .intro .line { max-width: 16ch; text-wrap: balance; }
+    .links { grid-area: links; align-self: start; }
+    .action { color: var(--brick); font-size: clamp(17px, 1.4vw, 24px); }
+    .intro .message { color: var(--ink); }
+    .art { grid-area: art; }
+    .kitchen .panel {
+      grid-template-areas: "copy art" "shot art";
+      grid-template-rows: 1fr 1fr;
+      background: #f5eedf;
+    }
+    .kitchen .copy { align-self: end; }
+    .kitchen .line { margin-top: .45em; font-size: clamp(24px, 2.25vw, 40px); }
+    .description { font-size: clamp(17px, 1.4vw, 24px); }
+    .kitchen .action { margin: .6em 0 1.2em; }
+    .preview {
+      grid-area: shot;
+      align-self: start;
+      width: min(94%, 68vh);
+      border: 2px solid;
+      border-radius: 6px;
+      box-shadow: 5px 5px var(--ink);
+    }
+    .night h2 { max-width: 12ch; font-size: clamp(40px, 4.65vw, 86px); line-height: 1.07; }
+    .night .action { color: #ff9a79; }
+    .night .stack { max-width: 38ch; color: #e8dfcb; }
+    .night .panel { background: radial-gradient(ellipse at 75% 58%, #35312f, #14141a 63%); }
+    @media (max-width: 800px) {
+      :root { --pad: 6vw; }
+      .panel, .intro .panel, .kitchen .panel {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: auto;
+        grid-template-areas: "art" "copy";
+      }
+      .intro .panel { grid-template-areas: "id" "art" "copy" "links"; text-align: center; }
+      .live .intro .panel { grid-template-rows: auto 1fr auto auto; }
+      .identity p { margin-top: .25em; font-size: 16px; }
+      h1 { font-size: clamp(66px, 19vw, 94px); }
+      .intro .copy { margin: 0; }
+      .intro .line { font-size: clamp(26px, 7.8vw, 36px); max-width: 19ch; margin: auto; }
+      .links { justify-content: center; gap: 0 1em; }
+      .action { font-size: 16px; }
+      .intro .action { font-size: 15px; }
+      .kitchen .panel { grid-template-areas: "copy" "art" "shot"; }
+      .live .kitchen .panel { grid-template-rows: auto 1fr auto; }
+      .kitchen .action { margin: .25em 0 0; }
+      .preview { width: 100%; justify-self: center; }
+      .description { font-size: 16px; }
+      .live .night .panel { grid-template-rows: 1fr auto; }
+      .night h2 { font-size: clamp(34px, 9.5vw, 46px); max-width: 17ch; }
+      .night .panel { background: radial-gradient(ellipse at 48% 30%, #35312f, #14141a 65%); }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="scene intro" aria-labelledby="name">
+      <div class="panel">
+        <header class="identity">
+          <h1 id="name">Alisher</h1>
+          <p>Full-stack developer · Bishkek</p>
+        </header>
+        <div class="copy">
+          <p class="line">If a chore annoys me twice, it becomes an app.</p>
+        </div>
+        <div class="links">
+          <a class="action projects" href="#prepka">See the projects <span aria-hidden="true">↓</span></a>
+          <a class="action message" href="https://t.me/Akuma_ali">Message me on Telegram <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="art"><canvas aria-hidden="true"></canvas></div>
+      </div>
+    </section>
+    <section class="scene kitchen" id="prepka" aria-labelledby="project">
+      <div class="panel">
+        <div class="copy">
+          <h2 id="project">Prepka</h2>
+          <p class="line">Plan meals for the week.</p>
+          <p class="description">Builds a weekly menu, a shopping list and a cooking plan around your calories and budget.</p>
+          <a class="action" href="https://meal-prep-orpin-one.vercel.app">Open Prepka <span aria-hidden="true">↗</span></a>
+        </div>
+        <a class="preview" href="https://meal-prep-orpin-one.vercel.app" hidden>
+          <img alt="Prepka">
+        </a>
+        <div class="art"><canvas aria-hidden="true"></canvas></div>
+      </div>
+    </section>
+    <section class="scene night" aria-labelledby="code">
+      <div class="panel">
+        <div class="copy">
+          <h2 id="code">My cat reviews the code, I just press the keys.</h2>
+          <ul class="stack">
+            <li>TypeScript</li>
+            <li>React</li>
+            <li>Next.js</li>
+            <li>Node.js</li>
+            <li>Python</li>
+            <li>PostgreSQL</li>
+            <li>Supabase</li>
+            <li>Docker</li>
+          </ul>
+          <a class="action message" href="https://t.me/Akuma_ali">Message me on Telegram <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="art"><canvas aria-hidden="true"></canvas></div>
+      </div>
+    </section>
+  </main>
+  <script src="shared/kit.js"></script>
+  <script>
+    (() => {
+      const kit = window.KIT;
+      if (!kit) return;
+
+      const preview = document.querySelector('.preview');
+      const screenshot = preview.querySelector('img');
+      screenshot.onload = () => { preview.hidden = false; };
+      screenshot.src = kit.shots.prepka;
+
+      const { THREE: T, loadModels, addOutline } = kit;
+      const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+      const scenes = [...document.querySelectorAll('.scene')];
+      const clamp = n => Math.max(0, Math.min(1, n));
+      const smooth = n => {
+        const t = clamp(n);
+        return t * t * (3 - 2 * t);
+      };
+      const lerp = (a, b, t) => a + (b - a) * t;
+      const node = (root, name) => root.getObjectByName(name);
+      const vec = (x, y, z) => new T.Vector3(x, y, z);
+
+      function texture(width, height, paint) {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        paint(canvas.getContext('2d'));
+        const map = new T.CanvasTexture(canvas);
+        map.colorSpace = T.SRGBColorSpace;
+        return map;
+      }
+
+      function screen(laptop) {
+        const panel = node(laptop, 'LaptopScreen');
+        const map = texture(512, 312, ctx => {
+          ctx.fillStyle = '#171a22';
+          ctx.fillRect(0, 0, 512, 312);
+          for (let row = 0; row < 12; row++) {
+            const start = 32 + 22 * Math.min(row, 11 - row, 2);
+            let x = start;
+            for (let i = 0; i < 4; i++) {
+              const length = 28 + (row * 73 + i * 31) % 70;
+              ctx.fillStyle = ['#fa8865', '#ffdb91', '#abe6dc', '#fdf9e4'][(i + row) % 4];
+              ctx.fillRect(x, 26 + row * 23, length, 8);
+              x += length + 11;
+            }
+          }
+        });
+        const code = new T.Mesh(new T.PlaneGeometry(1.19, .72), new T.MeshBasicMaterial({ map }));
+        code.position.z = .006;
+        panel.add(code);
+      }
+
+      function contact(scene, x, z, width, depth, opacity) {
+        const map = texture(128, 128, ctx => {
+          const fade = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
+          fade.addColorStop(0, '#151117');
+          fade.addColorStop(.55, '#151117a8');
+          fade.addColorStop(1, '#15111700');
+          ctx.fillStyle = fade;
+          ctx.fillRect(0, 0, 128, 128);
+        });
+        const material = new T.MeshBasicMaterial({ map, opacity, transparent: true, depthWrite: false });
+        const shadow = new T.Mesh(new T.PlaneGeometry(width, depth), material);
+        shadow.rotation.x = -Math.PI / 2;
+        shadow.position.set(x, .003, z);
+        scene.add(shadow);
+      }
+
+      function lamp(scene, color, strength, x, y, z) {
+        const light = new T.DirectionalLight(color, strength);
+        light.position.set(x, y, z);
+        scene.add(light);
+        return light;
+      }
+
+      function styleModels(models) {
+        const ramp = new T.DataTexture(new Uint8Array([
+          95, 95, 95, 255, 142, 142, 142, 255, 210, 210, 210, 255, 255, 255, 255, 255
+        ]), 4, 1);
+        ramp.needsUpdate = true;
+        for (const root of Object.values(models)) {
+          root.traverse(mesh => {
+            if (!mesh.isMesh) return;
+            const source = mesh.material;
+            const color = source.color.clone();
+            if (/Hero(Skull|Body|Upper|Hand)/.test(mesh.name)) color.set(0xfff9ea);
+            if (/PotBody/.test(mesh.name)) color.set(0xff754b);
+            if (/Eye|Mouth|Nose|Rim|Pupil|Keys/.test(mesh.name) && !/CatEye/.test(mesh.name)) {
+              mesh.material = new T.MeshBasicMaterial({ color: 0x14141a });
+            } else {
+              mesh.material = new T.MeshToonMaterial({ color, vertexColors: source.vertexColors, gradientMap: ramp });
+            }
+          });
+          addOutline(root, { width: .0043, color: 0x14141a });
+        }
+      }
+
+      function lights(scene, night) {
+        scene.add(new T.HemisphereLight(0xfff6e1, 0xbcaca2, night ? .45 : 1.3));
+        lamp(scene, 0xfff8ea, night ? .55 : 2.8, -4, 6, 3);
+        if (night) lamp(scene, 0xffbf89, 2.4, 3, 5, -4);
+      }
+
+      function steam(scene, pot) {
+        const curls = [];
+        for (let i = 0; i < 3; i++) {
+          const points = [];
+          for (let j = 0; j <= 20; j++) {
+            const t = j / 20;
+            points.push(vec(.055 * Math.sin(t * 7), t * (.51 + .15 * (i % 2)), 0));
+          }
+          const curve = new T.CatmullRomCurve3(points);
+          const material = new T.MeshBasicMaterial({ color: 0xa97756 });
+          const curl = new T.Mesh(new T.TubeGeometry(curve, 28, .013, 8), material);
+          scene.add(curl);
+          curls.push(curl);
+        }
+        return progress => curls.forEach((curl, i) => {
+          curl.position.set(pot.position.x + (i - 1) * .22, .76 + .06 * Math.sin(progress * 7 + i), .4);
+          curl.rotation.z = .18 * Math.sin(progress * 6 + i);
+        });
+      }
+
+      function placeCamera(view, width, height, center, azimuth, elevation, roll = 0) {
+        const { camera, canvas } = view;
+        const span = Math.max(height, width * canvas.height / canvas.width);
+        const horizontal = span * canvas.width / canvas.height;
+        camera.left = -horizontal / 2;
+        camera.right = horizontal / 2;
+        camera.top = span / 2;
+        camera.bottom = -span / 2;
+        camera.position.setFromSphericalCoords(7, Math.PI / 2 - elevation, azimuth).add(center);
+        camera.lookAt(center);
+        camera.rotateZ(roll);
+        camera.updateProjectionMatrix();
+      }
+
+      function buildIntro(view, hero) {
+        const { scene, canvas } = view;
+        scene.add(hero);
+        const head = node(hero, 'HeroHead');
+        const eyes = [node(hero, 'HeroEyeL'), node(hero, 'HeroEyeR')];
+        const arms = [node(hero, 'HeroArmL'), node(hero, 'HeroArmR')];
+        for (const arm of arms) arm.visible = false;
+        const pointer = { x: 0, y: 0 };
+        window.addEventListener('pointermove', e => {
+          if (e.pointerType === 'touch' || reduced.matches) return;
+          const box = canvas.getBoundingClientRect();
+          pointer.x = clamp((e.clientX - box.left) / box.width) * 2 - 1;
+          pointer.y = clamp((e.clientY - box.top) / box.height) * 2 - 1;
+        }, { passive: true });
+        document.addEventListener('pointerleave', () => { pointer.x = pointer.y = 0; });
+        contact(scene, 0, 0, 2.45, 1.48, .46);
+        return progress => {
+          const turn = smooth((progress - .04) / .64);
+          const look = smooth((progress - .65) / .1);
+          const blink = Math.exp(-Math.pow((progress - .69) / .028, 2));
+          hero.rotation.y = Math.PI * (1 - turn);
+          head.rotation.y = pointer.x * look * .37 - Math.sin(turn * Math.PI) * .28;
+          head.rotation.x = pointer.y * look * .19;
+          head.rotation.z = .085 * Math.sin(turn * Math.PI) - .045 * turn;
+          for (const eye of eyes) eye.scale.y = 1 - .93 * blink;
+          arms[0].rotation.x = -.3 * Math.sin(turn * Math.PI);
+          arms[1].rotation.x = .18 * Math.sin(turn * Math.PI);
+          placeCamera(view, 2.45, 2.46, vec(0, .98, 0), 0, .035 + .06 * turn);
+        };
+      }
+
+      function buildKitchen(view, models) {
+        const { scene } = view;
+        const { Pot: pot, Spoon: spoon, Tomato: tomato } = models;
+        const cook = models.Hero.clone(true);
+        scene.add(cook, pot, spoon, tomato);
+        cook.position.set(-.76, 0, -.18);
+        cook.rotation.y = .62;
+        pot.position.set(.66, 0, .4);
+        tomato.position.set(-.19, 0, .96);
+        const head = node(cook, 'HeroHead');
+        const shoulder = node(cook, 'HeroArmL');
+        const elbow = node(cook, 'HeroForeL');
+        node(cook, 'HeroArmR').visible = false;
+        const wrist = vec(0, 0, 0);
+        const bowl = vec(0, 0, 0);
+        const up = vec(0, 1, 0);
+        const vapor = steam(scene, pot);
+        contact(scene, -.76, -.18, 2, 1.3, .45);
+        contact(scene, .66, .4, 2.1, 1.4, .55);
+        contact(scene, -.19, .96, .72, .52, .48);
+        return progress => {
+          const phase = progress * Math.PI * 2;
+          head.rotation.set(.1 + .045 * Math.cos(phase), .1 + .06 * Math.sin(phase), -.075);
+          shoulder.rotation.set(-1.89 + .025 * Math.cos(phase), 0, .54);
+          elbow.rotation.x = -.66 + .045 * Math.sin(phase);
+          // Keep the handle in the palm as the bowl traces the inside of the pot.
+          elbow.localToWorld(wrist.set(0, -.4, 0));
+          bowl.set(.65 + .095 * Math.cos(phase), .44, .42 + .095 * Math.sin(phase));
+          spoon.position.copy(bowl);
+          spoon.quaternion.setFromUnitVectors(up, wrist.sub(bowl).normalize());
+          spoon.scale.y = .96;
+          vapor(progress);
+          placeCamera(view, 3.52, 2.54, vec(-.06, 1.03, .14), -.14 + .22 * progress, .12 + .14 * progress);
+        };
+      }
+
+      function buildNight(view, models) {
+        const { scene } = view;
+        const { Laptop: laptop, Cat: cat } = models;
+        const writer = models.Hero.clone(true);
+        scene.add(laptop, writer, cat);
+        writer.position.set(-.72, 0, -.3);
+        writer.rotation.y = .3;
+        laptop.position.set(.3, 0, 1);
+        laptop.scale.setScalar(.72);
+        laptop.rotation.y = Math.PI + .12;
+        node(laptop, 'LaptopLid').rotation.x = -.18;
+        screen(laptop);
+        cat.position.set(1.5, 0, -.25);
+        cat.rotation.y = -.55;
+        const tail = node(cat, 'CatTail');
+        const catHead = node(cat, 'CatHead');
+        const head = node(writer, 'HeroHead');
+        const arms = [node(writer, 'HeroArmL'), node(writer, 'HeroArmR')];
+        const elbows = [node(writer, 'HeroForeL'), node(writer, 'HeroForeR')];
+        for (const arm of arms) arm.visible = false;
+        const light = new T.PointLight(0xffefd6, 3.8, 3.1, 1.5);
+        light.position.set(.3, .75, 1.05);
+        scene.add(light);
+        contact(scene, -.5, .15, 3.2, 2, .88);
+        contact(scene, 1.12, -.04, 2.55, 1.5, .8);
+        return progress => {
+          const phase = progress * Math.PI * 2;
+          const glance = smooth((progress - .43) / .37);
+          head.rotation.set(.28 - .21 * glance, .05 + .41 * glance, -.06 * glance);
+          catHead.rotation.set(.1 - .18 * glance, -.04 + .36 * glance, .13 * glance);
+          tail.rotation.z = .22 * Math.sin(phase) - .12;
+          tail.rotation.x = -.15 + .16 * Math.cos(phase);
+          arms.forEach((arm, i) => {
+            arm.rotation.set(-.52, 0, i ? -.09 : .09);
+            elbows[i].rotation.x = -1.45 + .035 * Math.sin(phase * 3 + i * Math.PI);
+          });
+          light.intensity = 3.8 + .5 * Math.sin(phase);
+          placeCamera(view, 4.54, 2.42, vec(.32, .93, 0), -.13 + .23 * progress, .15);
+        };
+      }
+
+      async function start() {
+        const renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+        renderer.setClearColor(0x000000, 0);
+        const models = await loadModels();
+        styleModels(models);
+        const views = scenes.map((section, index) => {
+          const canvas = section.querySelector('canvas');
+          const scene = new T.Scene();
+          lights(scene, index === 2);
+          return {
+            section, canvas, scene, context: canvas.getContext('2d'),
+            camera: new T.OrthographicCamera(-1, 1, 1, -1, .1, 25)
+          };
+        });
+        const pose = [
+          buildIntro(views[0], models.Hero),
+          buildKitchen(views[1], models),
+          buildNight(views[2], models)
+        ];
+        const still = [1, .28, .62];
+
+        function draw() {
+          const ratio = Math.min(1.7, window.devicePixelRatio || 1);
+          views.forEach((view, index) => {
+            const { section, canvas, scene, camera, context } = view;
+            const bounds = section.getBoundingClientRect();
+            const visible = bounds.bottom > 0 && bounds.top < window.innerHeight;
+            const travel = bounds.height - section.firstElementChild.offsetHeight;
+            const progress = reduced.matches ? still[index] : clamp(-bounds.top / Math.max(1, travel));
+            const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+            const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+            const resized = canvas.width !== width || canvas.height !== height;
+            if (!resized && (!visible || (index !== 0 && view.progress === progress))) return;
+            if (resized) {
+              canvas.width = width;
+              canvas.height = height;
+            }
+            if (renderer.domElement.width !== width || renderer.domElement.height !== height) {
+              renderer.setSize(width, height, false);
+            }
+            pose[index](progress);
+            renderer.render(scene, camera);
+            context.clearRect(0, 0, width, height);
+            context.drawImage(renderer.domElement, 0, 0);
+            view.progress = progress;
+          });
+        }
+
+        let pending = false;
+        function requestDraw() {
+          if (pending) return;
+          pending = true;
+          requestAnimationFrame(() => {
+            pending = false;
+            draw();
+          });
+        }
+        document.body.classList.add('live');
+        draw();
+        window.addEventListener('scroll', requestDraw, { passive: true });
+        window.addEventListener('resize', requestDraw);
+        window.addEventListener('pointermove', requestDraw, { passive: true });
+        document.addEventListener('pointerleave', requestDraw);
+        reduced.addEventListener('change', requestDraw);
+        const observer = new ResizeObserver(requestDraw);
+        views.forEach(view => observer.observe(view.canvas));
+        renderer.domElement.addEventListener('webglcontextrestored', () => {
+          for (const view of views) view.progress = undefined;
+          requestDraw();
+        });
+      }
+
+      start().catch(error => {
+        document.body.classList.remove('live');
+        console.warn(error);
+      });
+    })();
+  </script>
+</body>
+</html>

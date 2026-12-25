@@ -1,0 +1,71 @@
+<style>
+@font-face{font-family:"DelaLoad";src:url("__FONT__") format("woff2");font-display:block}
+#load{--felt:#4f8a4a;position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:clamp(20px,4vh,40px);background:radial-gradient(120% 90% at 50% 42%,#5f9d57,#4a8446 62%,#3a6c38);color:#fff6e0;font:700 17px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;transition:transform .7s cubic-bezier(.6,0,.75,.25)}
+#load::before{content:"";position:absolute;inset:clamp(10px,2vmin,20px);border:3px dashed rgba(255,246,224,.72);border-radius:26px;pointer-events:none}
+#load.off{transform:translateY(-104%);pointer-events:none}
+#load svg{display:block;overflow:visible}
+#load .name{width:min(84vw,760px);height:auto;filter:drop-shadow(0 7px 0 rgba(20,45,18,.42))}
+#load .name text{font-family:"DelaLoad","Arial Black",sans-serif;font-size:100px;text-anchor:middle;stroke-linejoin:round}
+#load .way{position:relative;width:min(88vw,760px);container-type:inline-size;height:clamp(120px,24vw,190px)}
+#load .cell,#load .cell i{position:absolute;border-radius:12%}
+#load .cell{left:calc(var(--x)*1%);top:calc(var(--y)*1%);width:8.6%;aspect-ratio:1/.62;transform:rotate(var(--r));border:2px dashed rgba(255,246,224,.6)}
+#load .cell i{inset:-3px;opacity:0;background:var(--c);box-shadow:0 .5cqw 0 rgba(20,45,18,.5),inset 0 0 0 .55cqw var(--c),inset 0 0 0 calc(.55cqw + 1.5px) rgba(255,246,224,.55)}
+#load .cell.light i{box-shadow:0 .5cqw 0 rgba(20,45,18,.5),inset 0 0 0 .55cqw var(--c),inset 0 0 0 calc(.55cqw + 1.5px) rgba(207,47,23,.6)}
+#load .man{position:absolute;left:0;top:0;width:11%;aspect-ratio:1/1.12;will-change:transform}
+#load .man b{display:block;transform-origin:50% 100%;animation:nt-breathe 1.9s ease-in-out infinite}
+#load .man svg{width:100%;height:auto}
+@keyframes nt-breathe{0%,100%{transform:none}50%{transform:scale(1.025,.965)}}
+#load p{margin:0;min-height:1.4em;text-align:center;text-wrap:balance}
+#load progress{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#load .help{max-width:min(86vw,34em);font-weight:400}
+#load .help a{color:inherit;font-weight:700;text-underline-offset:3px}
+#load .help a:focus-visible{outline:3px solid #f0b429;outline-offset:3px;border-radius:3px}
+#load.bad .man b{animation:none}
+@media (prefers-reduced-motion:reduce){#load .man b{animation:none}#load{transition:opacity .3s}#load.off{transform:none;opacity:0}}
+</style>
+<div id="load">
+<svg class="name" viewBox="0 0 760 112" role="img" aria-label="Never Twice"><g fill="#f4e3c2"><text x="380" y="88" stroke="#f4e3c2" stroke-width="13">Never Twice</text><text x="380" y="88" fill="none" stroke="#cf2f17" stroke-width="2.6" stroke-dasharray="8 6" stroke-linecap="round">Never Twice</text></g></svg>
+<div class="way" aria-hidden="true"><div class="man"><b><svg viewBox="0 0 100 112"><defs><filter id="wool" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".11" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="7" result="d"/><feDiffuseLighting in="n" surfaceScale="3.2" lighting-color="#fffaf0" result="l"><feDistantLight azimuth="235" elevation="58"/></feDiffuseLighting><feComposite in="l" in2="d" operator="in" result="k"/><feBlend in="d" in2="k" mode="multiply"/></filter></defs><ellipse cx="50" cy="106" rx="29" ry="6" fill="#8a4f24"/><ellipse cx="50" cy="102.500" rx="29" ry="6" fill="#d9a566"/><g filter="url(#wool)" fill="#fffdf6"><path d="M32 70h36l5 31q-23 7-46 0z"/><ellipse cx="50" cy="43" rx="44" ry="38"/></g><g fill="#17120f"><circle cx="27" cy="50" r="8.500"/><circle cx="73" cy="50" r="8.500"/><path d="M40 49h20v3H40z"/><ellipse cx="40" cy="50.500" rx="2.600" ry="5.500"/><ellipse cx="60" cy="50.500" rx="2.600" ry="5.500"/></g><path d="M24 47l6 6m0-6l-6 6M70 47l6 6m0-6l-6 6" stroke="#fff0d6" stroke-width="1.500" stroke-linecap="round"/></svg></b></div></div>
+<p class="say" role="status"></p><progress max="100" value="0" aria-label="Loading"></progress>
+</div>
+<script>
+// Экран загрузки. Клетки пришиваются по мере настоящей загрузки, фигурка идёт следом.
+// Всё движение на transform и opacity: оно не замирает, пока страница собирает сцены.
+(() => {
+  const SIZE = __SIZE__, SRC = '__SRC__', N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
+  let lang = new URLSearchParams(location.search).get('lang'); try { lang ??= localStorage.getItem('nt-lang'); } catch {}
+  lang = lang === 'ru' ? 'ru' : 'en'; window.NT_LANG = document.documentElement.lang = lang;
+  const T = {
+    en: { get: 'Carrying the box in', parts: 'Taking out the pieces', cat: 'Waking the cat', sew: 'Sewing on the islands', set: 'Putting the board on the table', bar: 'Loading the game', bad: 'The box is stuck.', help: (a, b) => `The game did not start in this browser. ${a} or ${b}.`, again: 'Try again', tg: 'write to me on Telegram' },
+    ru: { get: 'Несём коробку', parts: 'Достаём фигурки', cat: 'Будим кота', sew: 'Пришиваем острова', set: 'Кладём поле на стол', bar: 'Игра загружается', bad: 'Коробка не открылась.', help: (a, b) => `В этом браузере игра не запустилась. ${a} или ${b}.`, again: 'Попробуйте ещё раз', tg: 'напишите мне в Telegram' },
+  }[lang];
+  bar.setAttribute('aria-label', T.bar);
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, C = ['#cf2f17', '#f4e3c2', '#1f4fc9', '#f0b429', '#f4e3c2', '#0b6b4a', '#f2a48f', '#262a5e', '#f4e3c2', '#cf2f17'];
+  // Дорожка волной: место в процентах ширины, высота в долях той же ширины.
+  const at = (i) => ({ x: 1.2 + i * 9.9, y: 13.5 + 3.4 * Math.sin(i * 0.95 + 0.4), r: 7 * Math.cos(i * 0.95 + 0.4) }), tall = () => way.clientHeight / way.clientWidth * 100;
+  const cells = C.map((c, i) => { const p = at(i), d = document.createElement('div'); d.className = 'cell' + (c === '#f4e3c2' ? ' light' : ''); d.style.cssText = `--x:${p.x};--r:${p.r}deg;--c:${c};top:${p.y}cqw`; d.innerHTML = '<i></i>'; way.insertBefore(d, man); return d.firstChild; });
+  const spot = (i, up = 0, sx = 1, sy = 1) => { const p = at(i); return `translate(${p.x - 1.2}cqw, ${p.y - 9.4 - up}cqw) scale(${sx}, ${sy})`; };
+  man.style.transformOrigin = '50% 100%'; man.style.transform = spot(0); cells[0].style.opacity = 1;
+  let cur = 0, goal = 0, run = null, idle = null;
+  const walk = () => { // один непрерывный прыжок по всем открывшимся клеткам
+    if (run || goal === cur) { if (!run) idle?.(); return; }
+    const from = cur, n = goal - cur, k = []; for (let i = 0; i < n; i++) k.push({ transform: spot(from + i, 0, 1.07, 0.9), easing: 'cubic-bezier(.2,.7,.4,1)' }, { transform: spot(from + i + 0.5, 5.5, 0.96, 1.05), easing: 'cubic-bezier(.6,0,.8,.3)' }); k.push({ transform: spot(goal) });
+    const T1 = n * HOP; for (let i = 1; i <= n; i++) cells[from + i].animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.08)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: calm ? 1 : 260, delay: calm ? 0 : i * HOP - 210, fill: 'both', easing: 'ease-out' });
+    cur = goal; run = man.animate(k, { duration: calm ? 1 : T1, fill: 'forwards' }); run.onfinish = () => { man.style.transform = spot(cur); run.cancel(); run = null; walk(); };
+  };
+  let dead = false;
+  /** p: доля 0…1, word: ключ подписи. Возвращает обещание: браузер успел нарисовать кадр. */
+  const load = (p, word) => { if (word && say.textContent !== T[word]) say.textContent = T[word]; bar.value = Math.max(bar.value, Math.round(p * 100)); goal = Math.max(goal, Math.min(N - 1, Math.floor(p * N))); walk(); return new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); }); };
+  load.done = async () => { if (dead) return; load(1); if (run) { run.playbackRate = 2; await new Promise((r) => { idle = r; }); } box.classList.add('off'); setTimeout(() => box.remove(), calm ? 320 : 760); };
+  load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p); };
+  window.ntLoad = load; load(0, 'get');
+  const start = (src) => { const s = document.createElement('script'); s.src = src; s.onerror = () => load.fail(new Error('скрипт игры не загрузился')); document.body.append(s); };
+  // С диска fetch не работает, там скрипт подключается напрямую. С сервера он качается потоком: видно настоящую долю.
+  if (!location.protocol.startsWith('http')) return void load(0.5).then(() => start(SRC));
+  (async () => {
+    const r = await fetch(SRC); if (!r.ok || !r.body) throw new Error('ответ ' + r.status); const parts = [], rd = r.body.getReader(); let got = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; load(0.5 * Math.min(1, got / SIZE)); }
+    start(URL.createObjectURL(new Blob(parts, { type: 'text/javascript' })));
+  })().catch(() => start(SRC));
+})();
+</script>
