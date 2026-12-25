@@ -19,6 +19,7 @@ import delaRuUrl from './assets/ui-dela-ru.woff2';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
 const LAW = Math.atan(0.042);
+const PEEK_IN = -0.34, PEEK_OUT = 0.26; // середина листа от края щели: спрятан и выдвинут
 
 /* ---------- материалы и детали из одобренного макета ---------- */
 const red = felt('#b62623'), golden = felt('#ffbd3e'), cream = felt('#fff2d6');
@@ -201,7 +202,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     heroDx: new Glide(0), lean: new Glide(0), hop: new Glide(0), tapArm: new Glide(0), reachL: new Glide(0), reachR: new Glide(0),
     lift: new Spring(0, 0.85, 0.56), out: new Glide(0), str: new Glide(0), strTilt: new Soft(0, 0.5, 0.35),
     flag: new Spring(FLAG_DOWN, 0.86, 0.3), flap: new Spring(0, 0.4, 0.28), shX: new Soft(0, 0.4, 0.3), shZ: new Soft(0, 0.42, 0.26), shY: new Soft(0, 0.36, 0.32),
-    peekOut: 0, peekT: -1,
+    peekOut: 0, peekT: -1, peekWait: 0,
   };
   const ev = [];
   const at = (t, f) => ev.push([t, f]);
@@ -267,10 +268,12 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       box(flagG, brass, 0.108, 0.439, 0, 0.102, 0.975, 0.124);
       box(flagG, golden, 0.41, 0.742, 0, 0.692, 0.424, 0.149);
       bake(flagG); noCast(flagG, [brass]);
-      peekG = group(mailG, 0, 2.697, 0.99); peekG.visible = false;
-      box(peekG, cream, 0, 0, 0, 0.94, 0.54, 0.04, 0.02);
-      kit.cut(peekG, cream, [[-0.455, 0.265], [0.455, 0.265], [0.0, -0.06]], 0.03, 0.02).position.z = 0.03;
-      kit.disk(peekG, golden, 0, 0.01, 0.07, 0.065, 0.03);
+      // Конвертик: петля peekG у края щели, внутри него лист плашмя, клапаном в ящик. Всё, что за щелью, закрывает сам ящик.
+      peekG = group(mailG, 0, 2.707, 1.03); peekG.visible = false;
+      const card = group(peekG, 0, 0, PEEK_IN); card.rotation.x = -PI / 2;
+      box(card, cream, 0, 0, 0, 0.94, 0.54, 0.04, 0.02);
+      kit.cut(card, cream, [[-0.455, 0.265], [0.455, 0.265], [0.0, -0.06]], 0.03, 0.02).position.z = 0.03;
+      kit.disk(card, golden, 0, 0.01, 0.07, 0.065, 0.03);
       peekG.traverse((c) => { if (c.isMesh) c.castShadow = false; });
 
       // Конверты на верёвке.
@@ -483,7 +486,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     S.shX.kick(k * 0.55); S.shZ.kick(-k * 0.75); S.shY.kick(1.2);
     const fv = 9.5 + 2 * rnd(); S.flap.kick(fv);
     sfx.play('R37', { gain: clamp(0.45 + fv * 0.05, 0.55, 1), rate: 0.94, pan: -0.25 });
-    if (S.peekT < 0 && S.idle) startPeek();
+    if (S.peekT < 0 && S.idle) startPeek(0.6);
   }
   function doPoke(name, x = 0) {
     if (!world || !world.active || !name) return false;
@@ -506,20 +509,21 @@ export function makePost({ stage, phone = stage.phone, hero }) {
   }
 
   /* ---------- маленький конверт в прорези ---------- */
-  function startPeek() { S.peekT = 0; S.nextPeek = S.T + 11 + rnd() * 10; }
+  // delay: после нажатия пластина сперва отхлопывает, потом из щели выезжает письмо.
+  function startPeek(delay = 0) { S.peekT = 0; S.peekWait = delay; S.nextPeek = S.T + 11 + rnd() * 10; }
   function stepPeek(dt) {
     if (S.peekT < 0) return;
-    S.peekT += dt; const t = S.peekT, dur = 3.3, prev = t - dt;
+    const wait = S.peekWait, dur = 3.3, prev = S.peekT - wait; S.peekT += dt; const t = S.peekT - wait;
     if (t >= dur) { S.peekT = -1; S.peekOut = 0; peekG.visible = false; return; }
-    const u = t / dur, out = minJerk(clamp(u / 0.22, 0, 1)) - minJerk(clamp((u - 0.46) / 0.46, 0, 1));
+    const u = t / dur, out = minJerk(clamp(u / 0.3, 0, 1)) - minJerk(clamp((u - 0.62) / 0.34, 0, 1));
     S.peekOut = out;
     peekG.visible = out > 0.003;
     if (prev <= 0 && t > 0) sfx.play('R13', { gain: 0.42, rate: 1.04, pan: -0.25 });
-    if (prev < dur * 0.46 && t >= dur * 0.46) sfx.play('R13', { gain: 0.36, rate: 0.94, pan: -0.25 });
-    if (peekG.visible) {
-      peekG.position.z = 0.995 + 0.52 * out;
-      peekG.position.y = 2.697 + 0.05 * out + 0.02 * Math.sin(t * 7) * out;
-      peekG.rotation.z = 0.08 * Math.sin(t * 4.2) * out; peekG.rotation.x = -0.08 * out;
+    if (prev < dur * 0.62 && t >= dur * 0.62) sfx.play('R13', { gain: 0.36, rate: 0.94, pan: -0.25 });
+    if (peekG.visible) { // сначала выезжает плашмя, потом под своим весом свешивается лицом к зрителю
+      peekG.children[0].position.z = lerp(PEEK_IN, PEEK_OUT, out);
+      const hang = minJerk(clamp((out - 0.3) / 0.7, 0, 1)), sway = 0.09 * Math.sin((t - 0.8) * 9) * Math.exp(-3 * Math.max(0, t - 0.8)) * (t > 0.8 ? 1 : 0);
+      peekG.rotation.x = (1.05 + sway) * hang;
     }
   }
 
@@ -662,7 +666,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     rope.instanceMatrix.needsUpdate = true;
 
     // Ящик: створка, дрожь, флажок, конвертик.
-    flapG.rotation.x = -clamp(S.flap.x, -1.2, 0.9);
+    flapG.rotation.x = -clamp(S.flap.x, -1.2, 0.9) * (1 - clamp(S.peekOut * 6, 0, 1)); // пока письмо в щели, пластина закрыта
     mailG.rotation.set(S.shX.x, 0.134 + S.shY.x * 0.02, S.shZ.x);
     mailG.position.y = 0 + Math.abs(S.shY.x) * 0.015;
     flagG.rotation.z = clamp(S.flag.x, FLAG_DOWN - 0.1, 0.75);
