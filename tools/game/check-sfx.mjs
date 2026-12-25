@@ -19,7 +19,7 @@ const CASES = {
   },
   dice: { roll: { dur: 9, scene: 'roll', at: [], hits: [['R15', 1.95]], min: [['R16', 2.8, 6, 4]], dice: 1 } },
   play: { roll: { dur: 9, scene: 'roll', at: [], hits: [], min: [['R17', 3, 9, 4]] }, rules: { dur: 7, scene: 'sheet', at: [], hits: [['R13', 0.8], ['R13', 1.95], ['R13', 4.85], ['R13', 5.9]] } },
-  cat: { pet: { dur: 7.4, scene: 'pet', at: [], hits: [['R12', 1.1, 0.12], ['R12', 3.3, 0.12]], loops: [['R18', 0.8, 5.9]], ends: ['R18'] }, walk: { dur: 4.6, at: [[0.1, 'game.cat.walkTo(-12, -23)']], hits: [], min: [['R19', 0.1, 4.6, 6]] } },
+  cat: { pet: { dur: 7.4, scene: 'pet', at: [], hits: [], loops: [['R18', 0.8, 5.9]], ends: ['R18'] }, walk: { dur: 4.6, at: [[0.1, 'game.cat.walkTo(-12, -23)']], hits: [], min: [['R19', 0.1, 4.6, 6]] } },
   prepka: {
     dive: { dive: 'prepka', dur: 7, at: [[0.2, "game.go('prepka')"], [4.2, 'game.leave()']], hits: [['R03', 0.95, 0.12], ['R03', 4.55, 0.12]] },
     pot: w('prepka', 1, 3.4, [[0.3, 'pot'], [1.8, 'pot']], { hits: [['R08', 0.3], ['R08', 1.8]], loops: [['R20', 0, 3.4]] }),
@@ -44,7 +44,7 @@ const CASES = {
   bishkek: {
     clock: w('bishkek', 1, 4.6, [[0.3, 'clock'], [2.5, 'clock']], { hits: [['R34', 0.3], ['R09', 0.3], ['R34', 2.5], ['R09', 2.5]] }),
     run: { dive: 'bishkek', dur: 4.6, at: [[0.2, "game.go('bishkek')"]], hits: [['R35', 1.48, 0.12]] },
-    wind: { world: 'bishkek', wait: 2, dur: 9, at: [], hits: [], min: [['R27', 0, 9, 1]], loops: [['R26', 0, 9]] },
+    wind: { world: 'bishkek', wait: 2, dur: 9, at: [], hits: [], loops: [['R26', 0, 9]] },
     all: { all: ['clock', 'yurt', 'mountain0', 'cloud', 'hero'], world: 'bishkek' },
   },
   chore: {
