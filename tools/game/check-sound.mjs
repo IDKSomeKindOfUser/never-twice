@@ -307,8 +307,8 @@ for (const [W, H] of [[1440, 900], [375, 812]]) {
     expect(contrast(c.bodyColor, c.bg) >= 4.5, `${tag} ${id}: body contrast ${contrast(c.bodyColor, c.bg).toFixed(2)}`);
     if (exp.more) expect(contrast(c.moreColor, c.bg) >= 4.5, `${tag} ${id}: second paragraph contrast`);
     expect(contrast(c.backColor, c.backBg) >= 4.5, `${tag} ${id}: island button contrast ${contrast(c.backColor, c.backBg).toFixed(2)}`);
-    expect(c.buttons.length === 1 && c.buttons[0] === 'Back to the board', `${tag} ${id}: only Back button (${c.buttons.join(', ')})`);
-    expect(!c.buttons.some((t) => /telegram/i.test(t)), `${tag} ${id}: no Telegram button without the link in ui.js`);
+    const want = id === 'bishkek' ? ['Write to me on Telegram', 'Back to the board'] : ['Back to the board'];
+    expect(c.buttons.join('|') === want.join('|'), `${tag} ${id}: buttons ${want.join(', ')} (${c.buttons.join(', ')})`);
     const h0 = c.card.h, nh0 = c.noteH;
     await page.evaluate((t) => window.part.ui.setNote(t), exp.note); await page.waitForTimeout(80);
     c = await read();
