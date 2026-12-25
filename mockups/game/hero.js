@@ -232,6 +232,17 @@ export function makeHero({ phone = false } = {}) {
       const lid = Math.max(0.08, lidAt(blinkT) * lids.update(dt)); for (const e of eyes) e.scale.set(1 + (1 - lid) * 0.12, lid, 1);
       const g = grow.update(dt); left.place(g); right.place(g); stepHat(dt, yaw.v, pitch.v);
     },
+    /** Запоминает фигурку целиком и отдаёт функцию, которая всё вернёт: миры готовятся посреди игры и берут фигурку на мгновение. */
+    keep() {
+      const springs = [wantYaw, wantPitch, yaw, pitch, wob, lagX, lagY, lagZ, lids, grow, hy, tiltX, tiltZ, soft].map((s) => [s, { ...s }]), vecs = [last, vel, prev, acc, left.target, right.target].map((v) => [v, v.clone()]);
+      const nodes = [], parent = root.parent; root.traverse((o) => nodes.push([o, o.visible, o.position.clone(), o.quaternion.clone(), o.scale.clone()]));
+      const own = [seen, sq, blinkT, nextBlink, mode, y, vy, push, hits, spin], open = [hero.lag, hero.autoBlink, left.sag, right.sag, left.reach, right.reach];
+      return () => {
+        for (const [s, was] of springs) Object.assign(s, was); for (const [v, was] of vecs) v.copy(was);
+        if (parent) parent.add(root); else root.removeFromParent(); for (const [o, v, p, q, k] of nodes) { o.visible = v; o.position.copy(p); o.quaternion.copy(q); o.scale.copy(k); }
+        [seen, sq, blinkT, nextBlink, mode, y, vy, push, hits, spin] = own; [hero.lag, hero.autoBlink, left.sag, right.sag, left.reach, right.reach] = open; hero.update(0);
+      };
+    },
     // Поворот считается из углов: из сжатой матрицы кватернион выходит с погрешностью.
     probes(tag = 'герой') { root.updateWorldMatrix(true, true); const at = (o, p) => o.localToWorld(p).toArray(); return { [tag]: at(root, V()), [tag + ' макушка']: at(head, V(0, 1.48, 0)), [tag + ' поворот']: root.getWorldQuaternion(new THREE.Quaternion()).multiply(head.quaternion).toArray(), ...(left.group.visible ? { [tag + ' левая кисть']: at(left.hand, V()), [tag + ' правая кисть']: at(right.hand, V()) } : {}), ...(H.g.visible ? { [tag + ' колпак']: at(H.g, V()) } : {}) }; },
   };
