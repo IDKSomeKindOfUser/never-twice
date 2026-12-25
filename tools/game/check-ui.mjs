@@ -301,7 +301,12 @@ for (const [W, H] of SIZES) {
       `${label}: link ${p.label} -> ${mm.link.href} (${mm.link.text}, ${mm.link.target})`);
     expect(mm.cardScroll.sw <= mm.cardScroll.cw + 1, `${label}: no inner horizontal overflow (${mm.cardScroll.sw} > ${mm.cardScroll.cw})`);
     expect(mm.ctrls.some((c) => c.text === p.label) && mm.ctrls.some((c) => c.text === 'Back to the board'), `${label}: two panel buttons visible`);
-    if (W > 760) {
+    if (W >= 600 && H > W) { // планшет стоймя
+      expect(Math.abs(mm.rects.card.x + mm.rects.card.w / 2 - W / 2) <= 1, `${label}: card centred`);
+      expect(mm.rects.card.w <= 600.5, `${label}: card max 600px (${mm.rects.card.w.toFixed(1)})`);
+      expect(H - mm.rects.card.b >= 15, `${label}: gap below card (${mm.rects.card.b.toFixed(1)} of ${H})`);
+      expect(mm.rects.card.h <= H * 0.38 + 1, `${label}: card <= 38dvh (${mm.rects.card.h.toFixed(1)} of ${H})`);
+    } else if (W > 760) {
       expect(mm.rects.card.x >= W * 2 / 3 - 1, `${label}: card in right third (left ${mm.rects.card.x.toFixed(1)}, third ${(W * 2 / 3).toFixed(1)})`);
       expect(mm.rects.card.w <= 400.5, `${label}: card max 400px (${mm.rects.card.w.toFixed(1)})`);
     } else {
