@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Spring, SpringV3, clamp, lerp, ss, minJerk } from './motion.js';
+import { Spring, SpringV3, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { Soft, seeded } from './hero.js';
 import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
 import { sfx } from './sound.js';
@@ -19,18 +19,25 @@ const Y_AXIS = V(0, 1, 0), X_AXIS = V(1, 0, 0), Z_AXIS = V(0, 0, 1);
 const BED = { x: -2.45, y: -1.5, z: 0, k: 0.72 };
 const HERO = { x: -2.45, y: -0.654, z: 0.59, s: 1.17 };
 const LAP = { x: 1.32, z: 0.05, k: 0.7, rx: -0.12 };
-const JAR = { x: 3.85, y: 0, z: 1.38, s: 1 };
+const JAR_S = 1.3;
+const JAR = { x: 3.95, y: 0, z: 0.92, s: JAR_S };
 const LAMP = { x: 4.2, y: 0, z: -0.5 };
 const SQUINT = 0.3; // Насколько открыты глаза, пока героя клонит в сон.
 const GRIP = V(-1.15, 0.45, 1.16); // Мировая точка хвата фонарика в левой руке героя.
-const JAR_BUG = 0.41, BUG_SCALE = 0.94;
+const JAR_BUG = 0.36, BUG_SCALE = 0.94, JAR_BUG_L = JAR_BUG / JAR_S;
 const SCREEN_Z = 0.27;
 const BUG_X = 1.76, BUG_Y = 1.0, EDGE_X = 2.18, EDGE_Y = 1.38;
-const SLOT_X = [-0.14, 0.15, -0.02], SLOT_Z = [0.05, -0.04, 0.14], SLOT_A = [0.35, 2.4, 4.3];
+// Три жука в банке лицом к камере (+z), двое внизу по бокам, третий выше и ближе к камере.
+// Координаты слотов — локальные для банки (мировые смещения / JAR_S).
+const SLOT_X = [-0.245 / JAR_S, 0.245 / JAR_S, 0], SLOT_Y = [0.35 / JAR_S, 0.36 / JAR_S, 0.78 / JAR_S], SLOT_Z = [0.06 / JAR_S, 0.07 / JAR_S, -0.26 / JAR_S], SLOT_A = [0, 0, 0];
+const SLOT_YAW = [-0.17, -0.16, -0.18], SLOT_ROLL = [0.025, -0.02, 0.015], JAR_HOVER_Y = 1.5;
+const MOUTH_X = [-0.17 / JAR_S, 0.17 / JAR_S, 0], MOUTH_Z = 0.02 / JAR_S, STAGE_Y = [0.75 / JAR_S, 0.75 / JAR_S, 0.95 / JAR_S];
+const LID_AT = { x: 4.44, z: 1.9 };
 
 /* ---------- мелкая математика и геометрия (только на сборке) ---------- */
 const mat4 = (x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), V(sx, sy, sz));
 const qFrom = (rx = 0, ry = 0, rz = 0) => new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz));
+const SLOT_Q = SLOT_YAW.map((a, i) => qFrom(0, a, 0).multiply(qFrom(0, 0, SLOT_ROLL[i])));
 
 class Batch {
   constructor() { this.plain = new Map(); this.tint = new Map(); }
@@ -78,6 +85,7 @@ function frameView(aspect, phone) {
   const narrow = aspect < 0.95, fov = 30, dist = narrow ? 38.5 : 16.5;
   const focus = narrow ? V(0.3, 2.5, 0.1) : V(-0.3, 2.3, 0.1), sx = narrow ? 0 : -0.32, sy = narrow ? 0.30 : 0;
   const halfH = dist * Math.tan(fov * PI / 360), halfW = halfH * aspect;
+  if (uprightTablet()) return tabletFrame({ at: [0.3, 2.5, 38.6], to: [0.3, -0.595, 0.1], fov: 30 }, [8, 146, 367, 449], innerHeight - 305);
   return { at: [focus.x, focus.y, focus.z + dist], to: [focus.x - sx * halfW, focus.y - sy * halfH, focus.z], fov };
 }
 
@@ -122,7 +130,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     const NX = phone ? 4 : 6, rows = prof.length, cols = NX + 1, pos = [], uv = [], col = [], idx = [], c0 = new THREE.Color('#1f203e'), c1 = new THREE.Color('#323355'), c = new THREE.Color();
     let s = 0;
     for (let i = 0; i < rows; i++) { if (i) s += Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]); c.copy(c0).lerp(c1, ss(prof[i][0], -1.2, 1.6)); c.lerp(new THREE.Color('#3b3b5e'), ss(prof[i][0], 2.2, 6.0) * 0.3);
-      for (let j = 0; j < cols; j++) { const x = lerp(-14, 14, j / NX); pos.push(x, prof[i][0], prof[i][1]); uv.push(x * 0.2, s * 0.2); col.push(c.r, c.g, c.b); } }
+      for (let j = 0; j < cols; j++) { const x = lerp(-30, 30, j / NX); pos.push(x, prof[i][0], prof[i][1]); uv.push(x * 0.2, s * 0.2); col.push(c.r, c.g, c.b); } }
     for (let i = 0; i < rows - 1; i++) for (let j = 0; j < NX; j++) { const a = i * cols + j, b = a + 1, d = a + cols, e = d + 1; idx.push(a, b, d, b, e, d); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, bgMat); m.receiveShadow = true; root.add(m);
@@ -285,8 +293,8 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       edgeX: 1, home: V(d.x, d.y), frozen: 0, init: { x: d.x, y: d.y, a: d.a },
       // Для полёта в банку.
       cT: 0, cDur: 1.1, cStart: V(), cVel: V(), cEnd: V(), cScale0: V(), cs: V(), cq0: new THREE.Quaternion(), cqEnd: new THREE.Quaternion(), cDelta: new THREE.Quaternion(),
-      // Жизнь в банке.
-      jpos: new SpringV3(V(0, 0.38, 0), 1.5, 0.9), jrot: new Spring(0, 1.3, 0.9), jarT: 0, jarA: i * 2.1, jarSlot: V(SLOT_X[i], 0.38, SLOT_Z[i]),
+      // Жизнь в банке: плавные покачивания/наклоны/повороты на пружинах, без пересечений со стеклом и соседями.
+      jpos: new SpringV3(V(SLOT_X[i], SLOT_Y[i], SLOT_Z[i]), 0.9, 1), jrot: new Spring(SLOT_A[i], 0.85, 1), jyaw: new Spring(0, 0.9, 1), jarT: 0, jarA: i * 0.9, jarSlot: V(SLOT_X[i], SLOT_Y[i], SLOT_Z[i]),
     };
   });
   const lmat4 = new THREE.Matrix4(), lquat = new THREE.Quaternion(), lpos = new THREE.Vector3(), lscale = new THREE.Vector3();
@@ -301,13 +309,13 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     jb.add(cream, TOR(0.345, 0.028, phone ? 6 : 8, phone ? 20 : 32), mat4(0, 0.895, 0, PI / 2, 0, 0));
     jb.add(cream, TOR(0.335, 0.026, phone ? 6 : 8, phone ? 20 : 32), mat4(0, 0.845, 0, PI / 2, 0, 0));
     jb.build(jar, true, true);
-    shade(root, JAR.x, JAR.z, 1.55, 1.35, 0.45);
+    shade(root, JAR.x, JAR.z, 1.6, 1.46, 0.45);
   }
-  // Крышка стоит на столе отдельно от банки, чтобы её покачивание не уводило крышку в столешницу.
-  const jarLid = new THREE.Group(); jarLid.position.set(JAR.x, JAR.y, JAR.z); root.add(jarLid);
+  // Крышка лежит плашмя перед банкой справа: сбоку на столе ей и увеличенной банке вместе не хватает места.
+  const jarLid = new THREE.Group(); jarLid.position.set(LID_AT.x, 0, LID_AT.z); root.add(jarLid);
   {
     const lb = new Batch();
-    lb.add(walnut, CYL(0.26, 0.26, 0.13, phone ? 32 : 48), mat4(0.6075, 0.2569, 0.3507, 0, 1.9199, 1.0123));
+    lb.add(walnut, CYL(0.26 * JAR_S, 0.26 * JAR_S, 0.13 * JAR_S, phone ? 32 : 48), mat4(0, 0.066 * JAR_S, 0));
     lb.build(jarLid, true, true);
   }
 
@@ -361,7 +369,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const aim = new SpringV3(V(0, 0, 0), 0.34, 1.02), ndcObj = { x: 0, y: 0 }, ptrTarget = V(0, 0, 0);
   const grip = new SpringV3(GRIP.clone(), 0.8, 0.95), gripGoal = GRIP.clone(), handR = new SpringV3(GRIP.clone(), 0.24, 0.98);
   const paw = V(), TAP = 1.2; let tapT = 0;
-  const ray = new THREE.Raycaster(), screenPlane = new THREE.Plane(), planeP = V(), planeN = V(), scrQ = new THREE.Quaternion(), jarQ = new THREE.Quaternion();
+  const ray = new THREE.Raycaster(), screenPlane = new THREE.Plane(), planeP = V(), planeN = V(), scrQ = new THREE.Quaternion(), jarQ = new THREE.Quaternion(), cJarQ = new THREE.Quaternion(), cTilt = new THREE.Quaternion(), cHover = V();
   const dir = V(), gripW = V(GRIP.x, GRIP.y, GRIP.z), screenCenter = V(), deckTarget = V();
   // Реакции.
   const lapRock = new Soft(0, 0.7, 0.26), lapJig = new Soft(0, 0.5, 0.3), jarRockX = new Soft(0, 0.6, 0.28), jarRockZ = new Soft(0, 0.6, 0.28);
@@ -387,7 +395,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       screen.add(b.group); b.group.scale.setScalar(BUG_SCALE); b.group.rotation.set(0, 0, b.init.a); b.group.position.set(b.init.x, b.init.y, SCREEN_Z);
       b.mode = 'walk'; b.timer = 0.45 + b.i * 0.55; b.walkLimit = 2.2 + b.i * 0.6; b.phase = b.i * 2.1; b.amp.set(1); b.flash = 0;
       b.pos.set(V(b.init.x, b.init.y, SCREEN_Z)); b.rot.set(b.init.a); b.sc.set(BUG_SCALE); b.target.set(b.init.x, b.init.y, SCREEN_Z);
-      b.jarSlot.set(SLOT_X[b.i], 0.38, SLOT_Z[b.i]); b.jpos.set(b.jarSlot.clone()); b.jrot.set(SLOT_A[b.i]); b.jarT = 0;
+      b.jarSlot.set(SLOT_X[b.i], SLOT_Y[b.i], SLOT_Z[b.i]); b.jpos.set(b.jarSlot.clone()); b.jrot.set(SLOT_A[b.i]); b.jyaw.set(0); b.jarT = 0; b.jarA = b.i * 0.9;
       for (let k = 0; k < 6; k++) { b.legs.setMatrixAt(k, lmat4.identity()); } b.legs.instanceMatrix.needsUpdate = true;
     }
     root.updateMatrixWorld(true);
@@ -492,16 +500,16 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     b.group.matrixWorld.decompose(b.cStart, b.cq0, b.cScale0);
     screen.getWorldQuaternion(scrQ); const sws = screen.getWorldScale(tmpS).x;
     b.cVel.set(b.pos.s[0].v, b.pos.s[1].v, b.pos.s[2].v).applyQuaternion(scrQ).multiplyScalar(sws);
-    jar.getWorldQuaternion(jarQ); jar.localToWorld(b.cEnd.set(SLOT_X[b.i], 0.385, SLOT_Z[b.i]));
-    b.cqEnd.copy(jarQ).multiply(qFrom(0, 0, SLOT_A[b.i])); b.cDelta.copy(b.cq0).invert().multiply(b.cqEnd);
-    b.cs.setScalar(JAR_BUG); b.cT = 0; b.cDur = 1.08 + b.i * 0.06; b.mode = 'catch';
+    jar.getWorldQuaternion(jarQ); b.cEnd.set(SLOT_X[b.i], SLOT_Y[b.i], SLOT_Z[b.i]);
+    b.cqEnd.copy(jarQ).multiply(SLOT_Q[b.i]); b.cDelta.copy(b.cq0).invert().multiply(b.cqEnd);
+    b.cs.setScalar(JAR_BUG); b.cT = 0; b.cFly = 0.62; b.cDrop = b.i === 2 ? 0.30 : 0.28; b.cGlide = b.i === 2 ? 0.24 : 0.18; b.cDesc = b.i === 2 ? 0.10 : 0.26; b.cDur = b.cFly + b.cDrop + b.cGlide + b.cDesc; b.mode = 'catch';
     b.group.removeFromParent(); root.add(b.group); b.group.position.copy(b.cStart); b.group.quaternion.copy(b.cq0); b.group.scale.copy(b.cScale0);
     sfx.play('R33', { gain: clamp(0.45 + b.cVel.length() * 0.09, 0.45, 0.8), rate: 1.12 + b.i * 0.04, pan: bugPan(b) });
-    caught++; if (caught >= 3) { lampUnlocked = true; lampLevel.to(1, 2.3); hero.look(0, 0.06, 1.0); wakeT = 0; sfx.play('R27', { gain: 0.25, rate: 0.85, pan: 0.25 }); }
+    caught++; if (caught >= 3) { lampUnlocked = true; lampLevel.to(1, 2.3); hero.look(0, 0.06, 1.0); wakeT = 0; }
     if (api.oncatch) api.oncatch(caught);
     return true;
   }
-  function pokeJar(k) { jarRockZ.kick(k * 0.2); jarRockX.kick(0.12); sfx.play('R32', { gain: clamp(0.35 + Math.abs(k) * 0.2 * 1.4, 0.4, 0.85), rate: 1.0, pan: 0.22 }); for (const b of bugs) if (b.mode === 'jar') { b.jpos.s[0].kick(k * 0.55); b.jpos.s[2].kick(0.35); b.jrot.kick(k * 0.8); } if (bugs.some((b) => b.mode === 'jar') && bugT <= 0) { bugT = 0.18; sfx.play('R33', { gain: 0.2, rate: 1.16, pan: 0.22 }); } }
+  function pokeJar(k) { jarRockZ.kick(k * 0.2); jarRockX.kick(0.12); sfx.play('R32', { gain: clamp(0.35 + Math.abs(k) * 0.2 * 1.4, 0.4, 0.85), rate: 1.0, pan: 0.22 }); for (const b of bugs) if (b.mode === 'jar') { b.jpos.s[0].kick(k * 0.07); b.jpos.s[1].kick(0.16); b.jpos.s[2].kick(k * 0.19); b.jrot.kick(k * 0.7); b.jyaw.kick(k * 0.4); } if (bugs.some((b) => b.mode === 'jar') && bugT <= 0) { bugT = 0.18; sfx.play('R33', { gain: 0.2, rate: 1.16, pan: 0.22 }); } }
   function updateLegs(b, dtt, amp, phase) {
     for (let k = 0; k < 6; k++) {
       const idx = k >> 1, s = k & 1 ? -1 : 1, i = idx - 1, sw = Math.sin(phase + (idx % 2 ? PI : 0)) * 0.24 * amp;
@@ -511,29 +519,57 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   }
   function stepBug(b, dt, lit, lightDist) {
     if (b.mode === 'catch') {
-      b.cT += dt; const u = clamp(b.cT / b.cDur, 0, 1), u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, s = u * u * (3 - 2 * u);
-      const arc = 1.7 * Math.sin(PI * u) ** 2;
-      b.group.position.set(b.cStart.x * h00 + b.cVel.x * b.cDur * h10 + b.cEnd.x * h01, b.cStart.y * h00 + b.cVel.y * b.cDur * h10 + b.cEnd.y * h01 + arc, b.cStart.z * h00 + b.cVel.z * b.cDur * h10 + b.cEnd.z * h01);
-      b.group.scale.set(lerp(b.cScale0.x, b.cs.x, s), lerp(b.cScale0.y, b.cs.y, s), lerp(b.cScale0.z, b.cs.z, s));
-      spinQ.setFromAxisAngle(X_AXIS, 2 * PI * minJerk(u)); deltaQ.identity().slerp(b.cDelta, s); b.group.quaternion.copy(b.cq0).multiply(spinQ).multiply(deltaQ);
-      b.phase += dt * 16; updateLegs(b, dt, 0.5 + 0.5 * Math.sin(PI * u), b.phase);
-      if (u >= 1) {
+      b.cT += dt; const t = b.cT, fly = b.cFly, drop = b.cDrop;
+      if (t < fly) {
+        const u = clamp(t / fly, 0, 1), u2 = u * u, u3 = u2 * u, h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, s = u * u * (3 - 2 * u);
+        const arc = 0.45 * Math.sin(PI * u) ** 2;
+        jar.getWorldQuaternion(cJarQ); jar.localToWorld(cHover.set(MOUTH_X[b.i], JAR_HOVER_Y, MOUTH_Z));
+        b.group.position.set(b.cStart.x * h00 + b.cVel.x * fly * h10 + cHover.x * h01, b.cStart.y * h00 + b.cVel.y * fly * h10 + cHover.y * h01 + arc, b.cStart.z * h00 + b.cVel.z * fly * h10 + cHover.z * h01 + 1.1 * arc);
+        b.group.scale.set(lerp(b.cScale0.x, JAR_BUG, s), lerp(b.cScale0.y, JAR_BUG, s), lerp(b.cScale0.z, JAR_BUG, s));
+        cJarQ.multiply(SLOT_Q[b.i]); // цель поворота: вертикально в системе банки
+        b.cDelta.copy(b.cq0).invert().multiply(cJarQ);
+        spinQ.setFromAxisAngle(X_AXIS, 2 * PI * minJerk(u)); deltaQ.identity().slerp(b.cDelta, s); b.group.quaternion.copy(b.cq0).multiply(spinQ).multiply(deltaQ);
+        b.phase += dt * 16; updateLegs(b, dt, 0.5 + 0.5 * Math.sin(PI * u), b.phase);
+        return;
+      }
+      // Через отверстие банки жук падает вертикально, затем внутри переходит в свой слот (над уже сидящими).
+      if (b.group.parent !== jar) { b.group.removeFromParent(); jar.add(b.group); }
+      const tt = t - fly, d1 = b.cDrop, d2 = b.cGlide, d3 = b.cDesc, hi = b.i === 2;
+      let px, py, pz;
+      if (tt < d1) {
+        const u = minJerk(clamp(tt / d1, 0, 1));
+        px = MOUTH_X[b.i]; py = lerp(JAR_HOVER_Y, STAGE_Y[b.i], u); pz = MOUTH_Z;
+      } else if (tt < d1 + d2) {
+        const u = minJerk(clamp((tt - d1) / d2, 0, 1));
+        px = hi ? MOUTH_X[b.i] : lerp(MOUTH_X[b.i], SLOT_X[b.i], u); py = STAGE_Y[b.i]; pz = lerp(MOUTH_Z, SLOT_Z[b.i], u);
+      } else {
+        const u = minJerk(clamp((tt - d1 - d2) / d3, 0, 1));
+        px = SLOT_X[b.i]; py = lerp(STAGE_Y[b.i], SLOT_Y[b.i], u); pz = SLOT_Z[b.i];
+      }
+      b.group.position.set(px, py, pz);
+      b.group.quaternion.copy(SLOT_Q[b.i]); b.group.scale.setScalar(JAR_BUG_L);
+      b.phase += dt * 16; updateLegs(b, dt, 0.5 + 0.5 * Math.sin(PI * clamp(tt / (d1 + d2 + d3), 0, 1)), b.phase);
+      if (tt >= d1 + d2 + d3) {
         sfx.play('R32', { gain: 0.45, rate: 0.96 + b.i * 0.04, pan: 0.22 });
-        b.group.removeFromParent(); jar.add(b.group); b.group.position.copy(b.jarSlot); b.group.quaternion.copy(qFrom(0, 0, SLOT_A[b.i])); b.group.scale.setScalar(JAR_BUG);
-        b.jpos.set(b.jarSlot.clone()); b.jpos.to(b.jarSlot, 1.0); b.jrot.set(SLOT_A[b.i]); b.mode = 'jar'; b.jarT = 0; b.phase += 0.4;
+        b.group.position.set(SLOT_X[b.i], SLOT_Y[b.i], SLOT_Z[b.i]);
+        b.jarSlot.set(SLOT_X[b.i], SLOT_Y[b.i], SLOT_Z[b.i]);
+        b.jpos.set(b.jarSlot.clone()); b.jpos.to(b.jarSlot, 0.9); b.jrot.set(SLOT_A[b.i]); b.jyaw.set(0); b.mode = 'jar'; b.jarT = 0; b.jarA = b.i * 0.9; b.phase += 0.4;
         b.amp.set(0.55); b.jpos.s[0].kick(0); b.jpos.s[1].kick(0); b.jpos.s[2].kick(0);
       }
       return;
     }
     if (b.mode === 'jar') {
-      b.jarT -= dt;
-      if (b.jarT <= 0) {
-        b.jarA += 1.0 + rnd() * 0.8; const rad = 0.11 + rnd() * 0.05;
-        b.jarSlot.set(Math.cos(b.jarA) * rad, 0.36 + 0.035 * Math.sin(b.jarA * 1.7), Math.sin(b.jarA * 1.3) * rad * 0.85);
-        b.jpos.to(b.jarSlot, 1.5 + rnd() * 0.8); b.jrot.to(SLOT_A[b.i] + Math.sin(b.jarA) * 1.9, 1.3); b.jarT = 1.6 + rnd() * 1.7;
-      }
-      b.jpos.update(dt); b.jrot.update(dt); b.group.position.copy(b.jpos.value); b.group.rotation.set(0, 0, b.jrot.x);
-      b.amp.update(dt); b.phase += dt * (0.8 + b.amp.x * 1.7); updateLegs(b, dt, 0.3 + 0.28 * b.amp.x, b.phase);
+      b.jarA += dt * (0.95 + b.i * 0.06);
+      const ph = b.jarA;
+      b.jarSlot.set(SLOT_X[b.i] + 0.004 * Math.sin(ph * 1.1), SLOT_Y[b.i] + 0.010 * Math.sin(ph * 1.7), SLOT_Z[b.i] + 0.007 * Math.cos(ph * 0.9));
+      b.jpos.to(b.jarSlot, 0.9); b.jrot.to(SLOT_A[b.i] + 0.17 * Math.sin(ph * 1.3), 0.85); b.jyaw.to(0.11 * Math.sin(ph * 1.0 + 0.22 * b.i), 0.9);
+      b.jpos.update(dt); b.jrot.update(dt); b.jyaw.update(dt);
+      b.group.position.copy(b.jpos.value);
+      cJarQ.setFromAxisAngle(Y_AXIS, SLOT_YAW[b.i] + b.jyaw.x);
+      cTilt.setFromAxisAngle(X_AXIS, b.jrot.x);
+      deltaQ.setFromAxisAngle(Z_AXIS, SLOT_ROLL[b.i]);
+      b.group.quaternion.copy(cJarQ).multiply(deltaQ).multiply(cTilt);
+      b.amp.update(dt); b.phase += dt * (1.8 + b.amp.x * 2.2); updateLegs(b, dt, 0.3 + 0.28 * b.amp.x, b.phase);
       return;
     }
     // Экран: прогулка, остановка, замирание от света, побег к рамке.
@@ -686,7 +722,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       return o;
     },
     debug: {
-      O: V(), shift: SHIFT, bugs, jar, lamp, torch, screen, lid, base, deck, aim, targetFromNdc, final: finalView,
+      O: V(), shift: SHIFT, bugs, jar, jarLid, lamp, torch, screen, lid, base, deck, aim, targetFromNdc, final: finalView,
       get veil() { return veil; }, veilMat, get caught() { return caught; }, stats: () => ({ calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles }),
       bugWorld(i) { bugs[i].group.getWorldPosition(tmpV); return tmpV.toArray(); },
       centers() { root.updateMatrixWorld(true); const o = { hero: hero.head.localToWorld(V(0, 0.72, 0)).toArray(), laptop: screen.localToWorld(V(0, 0, SCREEN_Z)).toArray(), jar: jar.getWorldPosition(V()).toArray(), lamp: lamp.localToWorld(V(0, 1.98, 0)).toArray(), bugs: bugs.map((b) => b.group.getWorldPosition(V()).toArray()) }; return o; },

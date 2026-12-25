@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
-import { Spring, clamp, lerp, ss, minJerk } from './motion.js';
+import { Spring, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
 import { lang, t } from './lang.js';
@@ -72,12 +72,15 @@ function bake(groupObj, cast = true) {
 }
 
 /* ---------- бельевая верёвка, прищепки и конверты ---------- */
-function clip(g, kit, x, a) {
-  const cg = group(g, x, 0.058, 0);
+function clip(g, kit, x, a, zF) {
+  const cg = group(g, x, 0.058, 0), thF = 0.06, thB = 0.04, zB = -0.314;
   cg.rotation.z = a;
-  for (const s of [-1, 1]) box(cg, pine, 0, 0, -0.032 + s * 0.202, 0.144, 0.638, 0.122, 0.031).rotation.x = s * 0.139;
-  kit.disk(cg, brass, 0, 0.016, 0.246, 0.078, 0.059);
-  kit.disk(cg, walnut, 0, 0.016, 0.281, 0.033, 0.019);
+  // Губки обнимают конверт с клапаном и верёвку: передняя перед лицом, задняя за верёвкой.
+  box(cg, pine, 0, 0, zF, 0.144, 0.638, 0.122, 0.031).rotation.x = thF;
+  box(cg, pine, 0, 0, zB, 0.144, 0.638, 0.122, 0.031).rotation.x = -thB;
+  const outer = zF + 0.016 * Math.sin(thF) + 0.061 * Math.cos(thF);
+  kit.disk(cg, brass, 0, 0.016, outer + 0.0135, 0.078, 0.059);
+  kit.disk(cg, walnut, 0, 0.016, outer + 0.0135 + 0.035, 0.033, 0.019);
   bake(cg, false);
   return cg;
 }
@@ -281,7 +284,9 @@ export function makePost({ stage, phone = stage.phone, hero }) {
         const g = group(art, it.x, high(it.x), -0.402); g.rotation.z = Math.atan(0.042 * it.x);
         const body = group(g, 0, 0, 0);
         if (it.name === 'resume') resume(body, kit, lab); else envelope(group(body, 0, -0.923, 0), kit, it.label, it.color, lab);
-        const pegs = [clip(g, kit, -0.809, -0.14), clip(g, kit, 0.78, 0.079)];
+        // Толстый конверт с клапаном выступает дальше тонкого листа резюме.
+        const zF = it.name === 'resume' ? 0.195 : 0.318;
+        const pegs = [clip(body, kit, -0.809, -0.14, zF), clip(body, kit, 0.78, 0.079, zF)];
         return {
           ...it, g, body, pegs,
           drop: new Spring(DROP0, 0.62, 0.58), swing: new Soft(0, 0.85, 0.14), tilt: new Soft(0, 0.5, 0.3),
@@ -369,7 +374,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     stage, phone, hero, island: 'finish', seed: 23, felt: '#cf2f17', wallFelt: '#cf2f17', veil: [0.93, 0.25, 0.14],
     joint: { at: [8.6, 1.2, -9.0], to: [8.45, 0.2, -10.15] },
     heroPlace: { pos: [1.697, 0, 1.354], s: 1.5 },
-    view: (aspect) => aspect > 0.9 ? { at: [2.66, 4.35, 35], to: [2.66, 4.35, 0], fov: 16.9 } : { at: [0, 0.32, 35], to: [0, 0.32, 0], fov: 23.4 },
+    view: (aspect) => aspect > 0.9 ? { at: [2.66, 4.35, 35], to: [2.66, 4.35, 0], fov: 16.9 } : uprightTablet() ? tabletFrame({ at: [0, 0.32, 35], to: [0, 0.32, 0], fov: 23.4 }, [12, 84, 352, 425], innerHeight * 0.62 - 38) : { at: [0, 0.32, 35], to: [0, 0.32, 0], fov: 23.4 },
     shot: BLANK,
     hooks,
   });
@@ -647,14 +652,17 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     for (const it of items) {
       let y = high(it.x); slope = 0.042 * it.x;
       for (const o2 of items) { const d = it.x - o2.x; y -= o2.sag.x * kern(d); slope -= o2.sag.x * kernD(d); }
+      // Пока конверт летит к верёвке (drop ещё велик), не наклоняем его: иначе верёвка задевает спинку.
+      const hang = clamp(1 - it.drop.x / 0.2, 0, 1);
       it.g.position.set(it.x, y + it.drop.x, -0.402 - 0.05 * clamp(it.swing.x, -1, 1) * 0.3);
-      it.g.rotation.set(it.tilt.x, 0, Math.atan(slope) + it.swing.x);
+      it.g.rotation.set(it.tilt.x * hang, 0, Math.atan(slope) + it.swing.x);
       it.body.rotation.z = it.lag.x;
-      it.pegs[0].rotation.x = it.clipS.x; it.pegs[1].rotation.x = it.clipS.x * 0.9;
+      const wob = clamp(it.clipS.x * 0.075, -0.025, 0.025);
+      it.pegs[0].rotation.x = wob; it.pegs[1].rotation.x = wob * 0.9;
     }
     for (let i = 0; i < ROPE_N; i++) {
       const x0 = -4.791 + (i / ROPE_N) * 9.582, x1 = -4.791 + ((i + 1) / ROPE_N) * 9.582;
-      ropeP.set((x0 + x1) * 0.5, 0, -0.557);
+      ropeP.set((x0 + x1) * 0.5, 0, -0.575);
       let ya = high(x0), yb = high(x1);
       for (const it of items) { ya -= it.sag.x * kern(x0 - it.x); yb -= it.sag.x * kern(x1 - it.x); }
       ropeP.y = (ya + yb) * 0.5;
