@@ -100,7 +100,8 @@ function mergeByMaterial(root, parent, prune = 0.06) {
   const inv = new THREE.Matrix4().copy(root.matrixWorld).invert(), buckets = new Map();
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const list = meshGeometryIn(o, inv, null, prune); if (!list.length) return;
+    // Двустороннюю ткань не режем: волна выворачивает часть треугольников, и на краях появляются дыры.
+    const list = meshGeometryIn(o, inv, null, o.material.side === THREE.DoubleSide ? null : prune); if (!list.length) return;
     const id = o.material.uuid;
     if (!buckets.has(id)) buckets.set(id, { mat: o.material, list: [], cast: false });
     const b = buckets.get(id); b.cast = b.cast || o.castShadow;
@@ -188,8 +189,10 @@ function buildWasher(parent, phone) {
   mesh(dt2, new THREE.SphereGeometry(1, 32, 20).scale(0.868, 0.868, 0.136), glass, 1.095, 0, 0).castShadow = false;
   mergeByMaterial(dt2, door, null); dt2.removeFromParent(); // дверца повёрнута, поэтому не отсекаем её по нормали
   // Полотенца с поперечными складками и подшитым краем.
-  for (const [x, m, h, d] of [[-0.448, blue, 1.51, 0], [0.407, amber, 1.37, 0.03], [-0.04, red, 1.76, 0.33]]) {
-    const path = new THREE.CatmullRomCurve3([[x, h, 1.302], [x - 0.093, h - 0.072, 1.53 + d], [x, 0.919, 1.706 + d], [x - 0.063, 0.27 + d / 3, 1.861 + d], [x + 0.083, 0.128 + d / 3, 2.194 + d], [x + 0.159, 0.167, 2.65 + d]].map((a) => new THREE.Vector3(...a)));
+  // Сдвиг вперёд уводит волну от диска и рёбер барабана, а красное вынесено ещё дальше, чтобы соседи не прокалывали его каймой.
+  const lift = 0.08;
+  for (const [x, m, h, d] of [[-0.448, blue, 1.51, 0], [0.407, amber, 1.37, 0.03], [-0.04, red, 1.76, 0.49]]) {
+    const path = new THREE.CatmullRomCurve3([[x, h, 1.302 + lift], [x - 0.093, h - 0.072, 1.53 + d + lift], [x, 0.919, 1.706 + d + lift], [x - 0.063, 0.27 + d / 3, 1.861 + d + lift], [x + 0.083, 0.128 + d / 3, 2.194 + d + lift], [x + 0.159, 0.167, 2.65 + d + lift]].map((a) => new THREE.Vector3(...a)));
     const surface = (u, t) => {
       const q = path.getPointAt(t), dir = path.getTangentAt(t), wave = 0.073 * Math.cos(u * 3.5 * PI + t * 2) + 0.04 * Math.sin(7 * t + u * 5);
       q.x += (u - 0.5) * (0.589 + 0.164 * t); q.y += wave * dir.z; q.z -= wave * dir.y; return q;
@@ -363,7 +366,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
       if (!o.isMesh) return; const matm = o.material;
       if (matm === oak) oakParts.push(...meshGeometryIn(o, invG, null, 0.14));
       else if (matm === brass) metalParts.push(...meshGeometryIn(o, invG, brass.color, 0.14));
-      else clothParts.push(...meshGeometryIn(o, invG, matm.color, labelMeshes.has(o) ? 0.72 : 0.18)); // у букв оставляем лицевую сторону
+      else clothParts.push(...meshGeometryIn(o, invG, matm.color, labelMeshes.has(o) ? 0.72 : null)); // у букв оставляем лицевую сторону; ткань не режем — складки наклоняют нормаль вбок
     });
     for (const clip of builtClips) g.add(clip);
     for (const c of [...g.children]) if (!builtClips.includes(c)) g.remove(c); // оставляем только слитые куски и прищепки

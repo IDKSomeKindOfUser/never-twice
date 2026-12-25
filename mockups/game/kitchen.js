@@ -15,7 +15,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const SX = 5.285, SY = 0.545; // место сцены в кадре натюрморта
 const HERO = { x: 3.376, z: 1.28, s: 1.428 }; // герой стоит справа на столе
-const CAN = { x: 2.129, z: 2.263 };
+const CAN = { x: 2.329, z: 2.533, yaw: -0.96 };
 // Тексты бирки и карточки. Порядок и слова должны совпадать с заданием.
 const TEXT = {
   bag: 'An app that knows which bag you need. You still keep all the others.',
@@ -89,7 +89,7 @@ function bake(scope, stop = []) {
   const view = (a) => { if (a > 0.9) return { at: [7.95, 7.079, 15.931], to: [7.95, 3.85, 0], fov: 34 }; const D = 11.1 / (2 * Math.tan(19 * PI / 180) * a); return { at: [5.415, -0.26 + D * Math.sin(0.12), D * Math.cos(0.12)], to: [5.415, -0.26, 0], fov: 38 }; };
 
   let stageG, shelf, titlePatch, built, screenHidden = false;
-  let rig = null;
+  let rig = null, pickSets = [];
 
   /* ---------- бирка: холст с переносом текста ---------- */
   const CW = 1024, CH = 400, cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
@@ -106,6 +106,14 @@ function bake(scope, stop = []) {
   };
   // На телефоне бирка крупнее, чтобы строка была не ниже 14 px на экране.
   const phoneTagScale = () => { let worst = 0; for (const s of new Set(Object.values(TEXT))) { const ls = wrap(tr(s), 98, CW * 0.86); worst = Math.max(worst, ls.length * 98 * 1.02); } return Math.min(1.62, 1.42 * Math.max(1, worst / (CH * 0.98))); };
+
+  // Толчок пружины с потолком размаха: частые нажатия копят энергию, но не раскачивают без предела.
+  function push(s, dv, lim) {
+    s.kick(dv);
+    const w = 2 * Math.PI / s.time * 0.75, cap = w * Math.sqrt(Math.max(0, lim * lim - (s.x - s.goal) ** 2));
+    if (Math.abs(s.v) >= cap) { s.v = clamp(s.v, -cap, cap); if (s.pend !== undefined) s.pend = 0; }
+    else if (s.pend !== undefined) s.pend = clamp(s.pend, -cap - s.v, cap - s.v);
+  }
 
   const hooks = {
     build({ root, rnd: r }) {
@@ -168,25 +176,41 @@ function bake(scope, stop = []) {
       /* мусорка с педалью */
       const binG = group(stageG, -4.137, 0, 0.281);
       shade(binG, 0, 0, 2.136, 1.873);
-      cyl(binG, teal, 0, 0.799, 0, 0.587, 1.597, 0.718);
+      lathe(binG, teal, 0, 0, 0, [[0, 0], [0.587, 0], [0.718, 1.597], [0.661, 1.597]]);
+      const lining = mat('#16474b', 0.86);
+      lathe(binG, lining, 0, 0, 0, [[0.661, 1.597], [0.544, 0.16], [0, 0.16]]);
+      for (const x of [-0.21, 0.18]) {
+        const paper = mesh(binG, new THREE.DodecahedronGeometry(0.19, 0), ivory, x, 0.33, x * 0.6);
+        paper.rotation.set(x * 3, x, 0.4); paper.scale.set(1, 0.92, 1.14);
+      }
       for (let i = -3; i <= 3; i++) { const rib = group(binG); rib.rotation.y = 0.389 * i; cord(rib, teal, [[0, 0.239, 0.602], [0, 1.408, 0.701]], 0.031); }
-      cyl(binG, brass, 0, 1.581, 0, 0.753, 0.098);
+      lathe(binG, brass, 0, 1.532, 0, [[0.713, 0], [0.753, 0], [0.753, 0.098], [0.661, 0.098], [0.661, 0.065]]);
       const pedal = group(binG, 0, 0.175, 0.5); box(pedal, brass, 0, -0.059, 0.186, 0.351, 0.119, 0.33);
       const lid = group(binG, 0, 1.8, -0.7), lidMesh = group(lid, 0, -0.089, 0.7);
-      cyl(lidMesh, teal, 0, 0, 0, 0.792, 0.188, 0.664);
+      lathe(lidMesh, teal, 0, 0, 0, [[0, -0.081], [0.792, -0.081], [0.792, -0.023], [0.664, 0.061], [0.43, 0.087], [0, 0.098]]);
       cord(lidMesh, brass, [[-0.21, -0.009, 0], [-0.169, 0.19, 0], [0.169, 0.19, 0], [0.21, -0.009, 0]], 0.055);
 
       /* подарок с бантом */
       const presG = group(stageG, -2.654, 0, 0.944); presG.scale.setScalar(0.879); presG.rotation.y = 0.156;
       shade(presG, 0, 0, 2.046, 1.944);
-      box(presG, blue, 0, 0.563, 0, 1.33, 1.126, 1.215, 0.081);
-      const plid = group(presG);
-      box(plid, blue, 0, 1.078, 0, 1.409, 0.275, 1.294, 0.061);
-      box(plid, saffron, 0, 0.614, 0, 0.219, 1.231, 1.323);
-      box(plid, saffron, 0, 0.614, 0, 1.451, 1.235, 0.213);
-      const bow = group(presG, 0, 1.283, 0);
+      box(presG, blue, 0, 0.042, 0, 1.33, 0.084, 1.215, 0.022);
+      const plid = group(presG, 0, 1.126, 0);
+      box(plid, blue, 0, 0.06, 0, 1.46, 0.08, 1.345, 0.028);
+      for (const s of [-1, 1]) {
+        box(presG, blue, 0, 0.605, s * 0.5775, 1.33, 1.042, 0.06, 0.021);
+        box(presG, blue, s * 0.635, 0.605, 0, 0.06, 1.042, 1.095, 0.021);
+        box(presG, saffron, 0, 0.563, s * 0.6135, 0.219, 1.126, 0.012, 0.005);
+        box(presG, saffron, s * 0.671, 0.563, 0, 0.012, 1.126, 0.213, 0.005);
+        box(plid, blue, 0, -0.07, s * 0.66, 1.46, 0.18, 0.025, 0.01);
+        box(plid, blue, s * 0.7175, -0.07, 0, 0.025, 0.18, 1.295, 0.01);
+        box(plid, saffron, 0, -0.07, s * 0.68, 0.219, 0.18, 0.015, 0.006);
+        box(plid, saffron, s * 0.7375, -0.07, 0, 0.015, 0.18, 0.213, 0.006);
+        box(plid, saffron, s * 0.424, 0.11, 0, 0.629, 0.02, 0.213, 0.007);
+      }
+      box(plid, saffron, 0, 0.11, 0, 0.219, 0.02, 1.375, 0.007);
+      const bow = group(plid, 0, 0.218, 0);
       for (const s of [-1, 1]) cord(bow, saffron, [[0, 0, 0], [0.326 * s, 0.331, 0.05], [0.512 * s, 0.165, 0.021], [0.298 * s, 0.026, 0], [0, 0, 0]], 0.064);
-      ball(bow, scarlet, 0, 0.04, 0, 0.123);
+      ball(bow, scarlet, 0, 0.029, 0, 0.123);
 
       /* растение в горшке */
       const plantG = group(stageG, -0.238, 0, 0.356);
@@ -217,6 +241,7 @@ function bake(scope, stop = []) {
 
       /* лейка */
       const canG = group(stageG, CAN.x, 0, CAN.z);
+      canG.rotation.y = CAN.yaw;
       shade(canG, 0, 0, 1.936, 1.765);
       cyl(canG, teal, 0, 0.479, 0, 0.605, 0.958, 0.524);
       for (const y of [0.081, 0.916]) ring(canG, brass, 0, y, 0, 0.603 - 0.081 * y, 0.032, true);
@@ -234,7 +259,7 @@ function bake(scope, stop = []) {
 
       rig = {
         // мешок
-        bagG, tote, inners, toteRock: new Soft(0, 0.5, 0.3), toteHop: new Soft(0, 0.4, 0.3),
+        bagG, tote, inners, toteRock: new Soft(0, 0.5, 0.3), toteHop: new Soft(0, 0.4, 0.3), toteSq: new Soft(0, 0.42, 0.3),
         // роутер
         rtr, rbody, ants, lampM, energy: lamps.map(() => new Spring(0, 0.34, 0.5)), rHop: new Soft(0, 0.4, 0.3), rRock: new Soft(0, 0.5, 0.3),
         // носок
@@ -246,7 +271,7 @@ function bake(scope, stop = []) {
         // растение и бирка
         plantG, leaves, potJig: new Soft(0, 0.5, 0.3), tagRoot, tagBody, tagPlane, tagSwing: new Soft(0, 0.95, 0.22), flip: new Glide(0),
         // лейка
-        canG, cx: new Glide(CAN.x), cy: new Glide(0), cz: new Glide(CAN.z), crz: new Glide(0), rockZ: new Glide(0), rockX: new Glide(0), sqV: new Glide(0),
+        canG, cx: new Glide(CAN.x), cy: new Glide(0), cz: new Glide(CAN.z), yaw: new Glide(CAN.yaw), crz: new Glide(0), rockZ: new Glide(0), rockX: new Glide(0), sqV: new Glide(0),
         drops, dropMesh, pM,
         // герой
         hx: new Glide(0), hz: new Glide(0), hyaw: new Glide(0),
@@ -258,12 +283,19 @@ function bake(scope, stop = []) {
       const d = rig.dropMesh, tagPlane = rig.tagPlane;
       bake(stageG, [shelf, rig.binG, rig.presG, rig.plantG, rig.canG, d]);
       bake(shelf, [rig.bagG, rig.rtr, rig.sp]);
-      bake(rig.bagG, rig.inners.map((b) => b.bag)); rig.inners.forEach((b) => bake(b.bag));
+      bake(rig.bagG, [rig.tote]); bake(rig.tote, rig.inners.map((b) => b.bag)); rig.inners.forEach((b) => { bake(b.bag); rig.bagG.add(b.bag); });
       bake(rig.rtr, rig.ants.map((a) => a.a)); rig.ants.forEach((a) => bake(a.a));
       bake(rig.sp); bake(rig.binG, [rig.pedal, rig.lid]); bake(rig.pedal); bake(rig.lid);
-      bake(rig.presG, [rig.plid, rig.bow]); bake(rig.plid); bake(rig.bow);
+      bake(rig.presG, [rig.plid]); bake(rig.plid, [rig.bow]); bake(rig.bow);
       bake(rig.plantG, [...rig.leaves.map((l) => l.pv), rig.tagRoot]); rig.leaves.forEach((l) => bake(l.pv)); bake(rig.tagRoot, [tagPlane]);
       bake(rig.canG); bake(titlePatch);
+      pickSets = [];
+      const solid = (m) => m.isMesh && !(m.material.transparent && m.material.vertexColors);
+      const gather = (name, root, skip) => { const set = new Set([].concat(skip || []).filter(Boolean)), list = []; const walk = (o) => { if (set.has(o) || !o.visible) return; if (solid(o)) list.push(o); for (const c of o.children) walk(c); }; walk(root); pickSets.push([name, list]); };
+      gather('bag', rig.bagG); gather('router', rig.rtr); gather('sock', rig.sp);
+      gather('trash', rig.binG); gather('present', rig.presG); gather('plant', rig.plantG, rig.tagRoot);
+      gather('tag', rig.tagRoot); gather('can', rig.canG);
+      gather('hero', hero.root, [hero.arms.left.group, hero.arms.right.group, hero.hat.group]); // руки гнутся в шейдере, их сетка не совпадает с видимой формой
     },
 
     layout(d) {
@@ -290,9 +322,9 @@ function bake(scope, stop = []) {
       if (!rig || !world.active) return false;
       const k = Math.sign(x || 1);
       if (name === 'bag') {
-        rig.toteRock.kick(k * 1.5); rig.toteHop.kick(1.2);
-        rig.inners.forEach((b, i) => at(0.05 + i * 0.08, () => { b.y.kick(4.5 + (i % 2) * 0.8); b.rz.kick(-k * (1.0 + 0.3 * i)); b.ry.kick(k * 0.7); }));
-      } else if (name === 'sock') rig.swing.kick(k * 2.4);
+        push(rig.toteRock, k * 1.4, 0.12); push(rig.toteHop, 2.2, 0.16); push(rig.toteSq, 1.7, 0.14);
+        rig.inners.forEach((b, i) => at(0.05 + i * 0.075, () => { push(b.y, 4.8, 0.44); push(b.rz, -k * (1.0 + 0.2 * i), 0.16); push(b.ry, k * 0.6, 0.10); }));
+      } else if (name === 'sock') push(rig.swing, k * 2.15, 0.35);
       else if (name === 'trash') {
         const tok = ++binTok;
         rig.binPedal.to(0.32, 0.15); rig.binLid.to(-0.95, 0.5); rig.binJig.kick(0.5);
@@ -303,22 +335,16 @@ function bake(scope, stop = []) {
       } else if (name === 'present') {
         rig.pLid.kick(2.6); rig.pLidR.kick(k * 0.9); rig.bowR.kick(k * 2.4); rig.bowX.kick(1.6);
       } else if (name === 'router') {
-        rig.ants[0].z.kick(-2.6); rig.ants[1].z.kick(2.6); rig.ants.forEach((a) => a.x.kick(0.9)); rig.rHop.kick(0.9); rig.rRock.kick(k * 0.5);
-        for (let i = 0; i < 5; i++) at(0.02 + 0.07 * i, () => rig.energy[i].kick(7));
+        push(rig.ants[0].z, -3.2, 0.38); push(rig.ants[1].z, 3.2, 0.38); rig.ants.forEach((a) => push(a.x, 0.9, 0.16)); push(rig.rHop, 2.0, 0.16); push(rig.rRock, k * 0.45, 0.055);
+        for (let pass = 0; pass < 2; pass++) for (let i = 0; i < 5; i++) {
+          at(0.02 + pass * 0.36 + 0.065 * i, () => push(rig.energy[i], 7, 0.5));
+          if (pass) at(0.50 + 0.065 * i, () => rig.energy[i].to(0.55));
+        }
       } else if (name === 'can') {
         rockCan(k); spawnDrop(true);
       } else if (name === 'tag') rig.tagSwing.kick(k * 2.4);
       else return false;
       return true;
-    },
-
-    pick(test, boxed) {
-      if (!rig) return;
-      const w = (p) => stageG.localToWorld(p.set(p.x, p.y, p.z));
-      const t = (name, x, y, z, r) => test(name, w(V(x, y, z)), r * stageG.scale.x);
-      t('bag', -3.39, 1.08, 0.2, 1.15); t('router', 3.126, 0.85, 0.12, 1.3); t('sock', 0, 1.3, -0.05, 0.72);
-      t('trash', -4.137, 0.92, 0.55, 1.02); t('present', -2.654, 0.72, 1.15, 0.95); t('plant', -0.238, 1.75, 0.2, 0.92);
-      t('tag', -0.238, 0.8, 1.35, 1.15); t('can', rig.canG.position.x, rig.canG.position.y + 0.85, rig.canG.position.z, 0.9);
     },
 
     probes(getW, api) {
@@ -382,22 +408,24 @@ function bake(scope, stop = []) {
   async function waterSeq() {
     const g = ++wgen, ok = () => g === wgen && world.active;
     watering = true; wateringDone = false; pourAcc = 0.06; lookAt('can', 0.45);
-    let ps = [rig.cx.to(2.07, 0.85), rig.cy.to(0.62, 0.85), rig.cz.to(2.1, 0.85), rig.hx.to(-0.04, 0.78), rig.hz.to(-0.04, 0.78), rig.hyaw.to(-0.05, 0.78)];
+    let ps = [rig.cx.to(2.24, 0.85), rig.cy.to(0.62, 0.85), rig.cz.to(2.1, 0.85), rig.yaw.to(0, 0.85), rig.hx.to(-0.04, 0.78), rig.hz.to(-0.04, 0.78), rig.hyaw.to(-0.05, 0.78)];
     await Promise.all(ps); if (!ok()) return;
-    ps = [rig.cx.to(1.72, 1.1), rig.cy.to(0.72, 1.1), rig.cz.to(0.5, 1.1), rig.crz.to(0.56, 1.0), rig.hx.to(-0.3, 1.0), rig.hz.to(-0.28, 1.0), rig.hyaw.to(-0.42, 1.0)];
+    ps = [rig.cx.to(2.33, 0.7), rig.cy.to(0.88, 0.7), rig.cz.to(0.78, 0.7), rig.hx.to(-0.18, 1.0), rig.hz.to(-0.28, 1.0), rig.hyaw.to(-0.28, 1.0)];
     at(0.25, () => { if (ok()) lookAt('pot', 0.6); });
+    await Promise.all(ps); if (!ok()) return;
+    ps = [rig.cx.to(1.91, 0.7), rig.cy.to(0.95, 0.7), rig.cz.to(0.86, 0.7), rig.crz.to(0.43, 0.7)];
     await Promise.all(ps); if (!ok()) return;
     pouring = true;
     rig.leaves.forEach((l, i) => at(0.15 + 0.12 * i, () => { if (ok()) l.s.to(l.up, 0.62); }));
     at(0.95, () => { if (ok()) lookAt('leaves', 0.7); });
     await wait(2.0); if (!ok()) return;
     pouring = false;
-    ps = [rig.crz.to(0, 0.7), rig.cy.to(0.7, 0.7), rig.cz.to(0.62, 0.7)];
+    ps = [rig.crz.to(0, 0.7), rig.cx.to(2.33, 0.7), rig.cy.to(0.88, 0.7)];
     await Promise.all(ps); if (!ok()) return;
     at(0.1, () => { if (ok()) lookAt('can', 0.5); });
-    ps = [rig.cx.to(1.86, 0.9), rig.cy.to(0.42, 0.9), rig.cz.to(2.16, 0.9), rig.hx.to(0, 0.9), rig.hz.to(0, 0.9), rig.hyaw.to(0, 0.9)];
+    ps = [rig.cx.to(2.24, 0.9), rig.cy.to(0.62, 0.9), rig.cz.to(2.1, 0.9), rig.hx.to(0, 0.9), rig.hz.to(0, 0.9), rig.hyaw.to(0, 0.9)];
     await Promise.all(ps); if (!ok()) return;
-    ps = [rig.cx.to(CAN.x, 0.5), rig.cy.to(0, 0.5), rig.cz.to(CAN.z, 0.5)];
+    ps = [rig.cx.to(CAN.x, 0.5), rig.cy.to(0, 0.5), rig.cz.to(CAN.z, 0.5), rig.yaw.to(CAN.yaw, 0.5)];
     await Promise.all(ps); if (!ok()) return;
     watering = false; wateringDone = true; lookAt('viewer', 0.65); bump(0.08); gazeT = 2.6;
     startDroop(40 + rnd() * 4);
@@ -406,7 +434,7 @@ function bake(scope, stop = []) {
   function windDown() {
     abort(); droopToken++;
     const t = 0.8;
-    rig.cx.to(CAN.x, t); rig.cy.to(0, t); rig.cz.to(CAN.z, t); rig.crz.to(0, t);
+    rig.cx.to(CAN.x, t); rig.cy.to(0, t); rig.cz.to(CAN.z, t); rig.yaw.to(CAN.yaw, t); rig.crz.to(0, t);
     rig.hx.to(0, t * 0.9); rig.hz.to(0, t * 0.9); rig.hyaw.to(0, t * 0.9); rockGen++; rig.rockZ.to(0, 0.5); rig.rockX.to(0, 0.5);
     for (const l of rig.leaves) l.s.to(0, 0.7);
     for (const d of rig.drops) d.on = false;
@@ -417,10 +445,10 @@ function bake(scope, stop = []) {
   function hardReset() {
     abort(); droopToken++; binTok++;
     lt = 0; queue.length = 0; gazeT = 2.0; lastLook = '';
-    rig.cx.set(CAN.x); rig.cy.set(0); rig.cz.set(CAN.z); rig.crz.set(0); rig.rockZ.set(0); rig.rockX.set(0); rig.sqV.set(0); sqGen++; hero.squash(0);
+    rig.cx.set(CAN.x); rig.cy.set(0); rig.cz.set(CAN.z); rig.yaw.set(CAN.yaw); rig.crz.set(0); rig.rockZ.set(0); rig.rockX.set(0); rig.sqV.set(0); sqGen++; hero.squash(0);
     rig.hx.set(0); rig.hz.set(0); rig.hyaw.set(0);
     for (const l of rig.leaves) { l.s.set(0); l.drift.set(0); }
-    rig.toteRock.set(0); rig.toteHop.set(0); rig.inners.forEach((b) => { b.y.set(0); b.rz.set(0); b.ry.set(0); });
+    rig.toteRock.set(0); rig.toteHop.set(0); rig.toteSq.set(0); rig.inners.forEach((b) => { b.y.set(0); b.rz.set(0); b.ry.set(0); });
     rig.swing.set(0); rig.ants.forEach((a) => { a.z.set(0); a.x.set(0); }); rig.rHop.set(0); rig.rRock.set(0); rig.energy.forEach((e) => e.set(0));
     rig.binPedal.set(0); rig.binLid.set(0); rig.binJig.set(0); rig.pLid.set(0); rig.pLidR.set(0); rig.bowR.set(0); rig.bowX.set(0);
     rig.potJig.set(0); rig.tagSwing.set(0); rig.flip.set(0); rig.tagRoot.rotation.y = 0;
@@ -435,7 +463,7 @@ function bake(scope, stop = []) {
     if (!world.active) return;
     abort(); droopToken++;
     lt = 0; gazeT = 2.2; wateringDone = true; watering = false;
-    rig.cx.set(CAN.x); rig.cy.set(0); rig.cz.set(CAN.z); rig.crz.set(0); rig.hx.set(0); rig.hz.set(0); rig.hyaw.set(0); rig.rockZ.set(0); rig.rockX.set(0); rig.sqV.set(0); sqGen++; hero.squash(0);
+    rig.cx.set(CAN.x); rig.cy.set(0); rig.cz.set(CAN.z); rig.yaw.set(CAN.yaw); rig.crz.set(0); rig.hx.set(0); rig.hz.set(0); rig.hyaw.set(0); rig.rockZ.set(0); rig.rockX.set(0); rig.sqV.set(0); sqGen++; hero.squash(0);
     rig.cx.finish(); rig.cy.finish(); rig.cz.finish(); rig.crz.finish(); rig.hx.finish(); rig.hz.finish(); rig.hyaw.finish();
     for (const l of rig.leaves) { l.s.set(0); l.drift.set(l.up); l.drift.finish(); }
     flipGen++; rig.flip.set(0); rig.tagRoot.rotation.y = 0; if (tagText !== tagWanted) { tagText = tagWanted; drawTag(tagText); }
@@ -465,10 +493,10 @@ function bake(scope, stop = []) {
 
   /* ---------- капли ---------- */
   function spawnDrop(idle) {
-    const a = rig.crz.x, cx = rig.cx.x, cy = rig.cy.x, cz = rig.cz.x;
+    const tip = tC.set(-1.308, 2.103, 0).applyMatrix4(rig.canG.matrix);
     const d = rig.drops[dropIdx++ % rig.drops.length];
     d.on = true; d.s = idle ? 1.15 : 1;
-    d.x = cx + (-1.308 * Math.cos(a) - 2.103 * Math.sin(a)); d.y = cy + (-1.308 * Math.sin(a) + 2.103 * Math.cos(a)); d.z = cz;
+    d.x = tip.x; d.y = tip.y; d.z = tip.z;
     d.vx = idle ? 0.05 : -0.2 - 0.08 * rnd(); d.vy = idle ? 0 : -0.35; d.vz = idle ? 0 : 0.05 * (rnd() - 0.5);
   }
 
@@ -486,12 +514,13 @@ function bake(scope, stop = []) {
     // лейка
     const cx = rig.cx.update(dt), cy = rig.cy.update(dt), cz = rig.cz.update(dt), crz = rig.crz.update(dt);
     rig.canG.position.set(cx, cy, cz);
-    rig.canG.rotation.set(0.8 * rig.rockZ.update(dt), 0, crz + 0.8 * rig.rockX.update(dt));
+    rig.canG.rotation.set(0.8 * rig.rockZ.update(dt), rig.yaw.update(dt), crz + 0.8 * rig.rockX.update(dt), 'YXZ');
     hero.squash(rig.sqV.update(dt));
 
     // мешок
-    const tk = rig.toteRock.update(dt), th = rig.toteHop.update(dt);
+    const tk = rig.toteRock.update(dt), th = rig.toteHop.update(dt), tq = rig.toteSq.update(dt);
     rig.bagG.rotation.z = tk; rig.bagG.position.y = th;
+    rig.tote.scale.set(1 + 0.5 * tq, 1 - tq, 1 + 0.5 * tq);
     for (const b of rig.inners) { b.bag.position.set(b.hx, b.hy + b.y.update(dt), b.hz); b.bag.rotation.z = b.base + b.rz.update(dt); b.bag.rotation.y = b.ry.update(dt); }
 
     // роутер: антенны, корпус, огоньки
@@ -510,8 +539,9 @@ function bake(scope, stop = []) {
     const la = rig.binLid.update(dt); rig.lid.rotation.x = Math.min(la, 0.035); rig.binG.rotation.z = rig.binJig.update(dt);
 
     // подарок
-    rig.plid.position.y = rig.pLid.update(dt); rig.plid.rotation.z = rig.pLidR.update(dt);
-    rig.bow.rotation.z = rig.bowR.update(dt); rig.bow.rotation.x = rig.bowX.update(dt);
+    const tilt = rig.pLidR.update(dt);
+    rig.plid.position.y = 1.126 + Math.max(rig.pLid.update(dt), 0.72 * Math.abs(tilt)); rig.plid.rotation.z = tilt;
+    rig.bow.rotation.z = clamp(rig.bowR.update(dt), -0.07, 0.07); rig.bow.rotation.x = clamp(rig.bowX.update(dt), -0.1, 0.1);
     rig.bow.scale.set(1 + 0.05 * Math.abs(rig.bowR.v) * 0.2, 1 + 0.05 * Math.max(0, rig.bowX.x), 1);
 
     // растение
@@ -548,7 +578,7 @@ function bake(scope, stop = []) {
 
     // руки: правая на ручке лейки, левая опущена вдоль корпуса
     rig.canG.updateMatrixWorld(true);
-    { const s = clamp(crz / 0.56, 0, 1); rig.canG.localToWorld(tA.set(0.44 * s, 1.545 - 0.27 * s, 0.02)); } // лейка клонится — кисть съезжает по ручке к герою
+    { const s = clamp(crz / 0.43, 0, 1); rig.canG.localToWorld(tA.set(0.4 * s, 1.545 - 0.19 * s, 0.02)); } // лейка клонится — кисть съезжает по ручке к герою
     hero.arms.right.sag = 0.1; hero.arms.right.aim(tA);
     hero.root.localToWorld(tB.set(0.845, 0.508, 0.377));
     hero.arms.left.sag = 0.16; hero.arms.left.aim(tB);
@@ -556,7 +586,7 @@ function bake(scope, stop = []) {
   }
 
   /* ---------- общий интерфейс мира + тексты ---------- */
-  const basePoke = world.poke, pkRay = new THREE.Raycaster(), pkBall = new THREE.Sphere(), pkHit = V();
+  const basePoke = world.poke, pkRay = new THREE.Raycaster();
   world.poke = (name, x) => {
     if (!world.active || !name) return undefined;
     if (name === 'hero') { gazeT = 2.8; hero.blink(); lookAt('viewer', 0.5); at(0.62, () => { if (watering) return; lookAt('viewer', 0.45); hero.blink(); }); return undefined; }
@@ -567,11 +597,9 @@ function bake(scope, stop = []) {
   };
   world.pick = (x, y) => {
     if (!world.active || !rig) return null;
-    stage.camera.updateMatrixWorld(); world.root.updateMatrixWorld(true); stageG.updateMatrixWorld(true); rig.canG.updateMatrixWorld(true);
+    stage.camera.updateMatrixWorld(); world.root.updateMatrixWorld(true);
     pkRay.setFromCamera({ x, y }, stage.camera); let best = null, near = 1e9;
-    const test = (name, c, r) => { pkBall.set(c, r); if (pkRay.ray.intersectSphere(pkBall, pkHit)) { const d = pkHit.distanceTo(pkRay.ray.origin); if (d < near) { near = d; best = name; } } };
-    hooks.pick(test);
-    test('hero', hero.head.localToWorld(V(0, 0.7, 0)), 0.98);
+    for (const [name, list] of pickSets) { const hit = pkRay.intersectObjects(list, false)[0]; if (hit && hit.distance < near) { near = hit.distance; best = name; } }
     return best;
   };
   world.debug.rig = () => rig;

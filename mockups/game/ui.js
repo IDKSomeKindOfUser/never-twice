@@ -237,6 +237,22 @@ export function makeUI({ mount = document.body } = {}) {
   const soundBtn = corner.querySelector('.nt-sound'), fullBtn = corner.querySelector('.nt-full');
   const screens = { box: $('.nt-screen[data-screen="box"]'), board: $('.nt-screen[data-screen="board"]') };
 
+  // Пропуск встаёт в один ряд с угловыми кнопками: отступ считаем от их видимой ширины и высоты,
+  // чтобы скрытая кнопка полного экрана не оставляла дыру, а центр совпадал с соседями.
+  function placeSkip() {
+    const c = corner.getBoundingClientRect(), r = root.getBoundingClientRect();
+    if (!c.width || !c.height) return;
+    const gap = parseFloat(getComputedStyle(corner).columnGap);
+    skipBtn.style.right = `${(r.right - c.left + (Number.isFinite(gap) ? gap : 0)).toFixed(2)}px`;
+    skipBtn.style.top = `${(c.top - r.top + (c.height - skipBtn.offsetHeight) / 2).toFixed(2)}px`;
+  }
+  const cornerRO = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSkip) : null;
+  if (cornerRO) { cornerRO.observe(corner); cornerRO.observe(skipBtn); }
+  const cornerMO = new MutationObserver(placeSkip);
+  cornerMO.observe(corner, { attributes: true, subtree: true, attributeFilter: ['hidden'], childList: true });
+  addEventListener('resize', placeSkip);
+  placeSkip();
+
   const handlers = new Map();
   let screen = 'box', project = null, menuOpen = false, rulesOpen = false, busy = false;
   let panelOpener = null, rulesOpener = null, liveTimer = 0, lastSaid = '';
@@ -601,7 +617,12 @@ export function makeUI({ mount = document.body } = {}) {
     }
     if (rulesOpen && e.key === 'Tab') {
       e.preventDefault();
-      const items = [...sheetEl.querySelectorAll('button, a[href], summary')].filter((el) => !el.closest('[hidden]') && !el.closest('[inert]') && el.getClientRects().length > 0);
+      // Ссылки внутри закрытого списка тоже имеют размеры из-за плавного раскрытия, но фокус туда не пускаем.
+      const items = [...sheetEl.querySelectorAll('button, a[href], summary')].filter((el) => {
+        const d = el.closest('details');
+        const closedContent = !!d && !d.open && !(el.tagName === 'SUMMARY' && el.parentElement === d);
+        return !closedContent && !el.closest('[hidden]') && !el.closest('[inert]') && el.getClientRects().length > 0;
+      });
       const n = items.length;
       if (!n) return;
       const i = items.indexOf(document.activeElement);
@@ -620,6 +641,9 @@ export function makeUI({ mount = document.body } = {}) {
     document.removeEventListener('keydown', onDocKey);
     document.removeEventListener('nt-music', onMusic);
     if (fsOk) document.removeEventListener('fullscreenchange', onFullscreenChange);
+    if (cornerRO) cornerRO.disconnect();
+    cornerMO.disconnect();
+    removeEventListener('resize', placeSkip);
     corner.remove();
     if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
     handlers.clear();

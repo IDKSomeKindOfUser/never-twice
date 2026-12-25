@@ -29,6 +29,25 @@ class Path {
 }
 const flat = (v) => [...v.at, ...v.to, v.fov], still = (p) => ({ p: [...p], v: new Array(7).fill(0), a: new Array(7).fill(0) });
 
+// Ключи пролёта, общие для миров. h: место фигурки на поле, J: ключ стыка над своим островом (семь чисел), f: вид мира, b: вид поля.
+// side = -1 зеркалит дугу: облёт слева, когда остров лежит левее фигурки и правая дуга прошла бы сквозь неё.
+/** Стык по времени входа и выхода, секунды при обычном темпе. */
+export const DIVE = 1.73, RISE = 0.86;
+/** Вход: дуга сбоку, над плечом фигурки, над макушкой, в остров. s: размер фигурки, k: темп. */
+export const diveKeys = (h, s, k, J, f, side = 1) => [
+  { t: 1.05 * k, p: [h.x + 3.6 * side, 9.2, h.z + 9.6, h.x + 0.1 * side, 0.2 + 1.15 * s, h.z, 36] },
+  { t: 1.34 * k, p: [h.x + 2.35 * side, 4.8, h.z + 3.1, h.x + 0.6 * side, 0.9, h.z - 1.6, 36] },
+  { t: DIVE * k, p: [...J] },
+  { t: 2.68 * k, p: f }];
+/** Вернули с полпути, камера ещё низко: отдельный подход, без отлёта назад. Стык на 1.25 с. */
+export const diveLowKeys = (h, J, f, side = 1) => [{ t: 0.85, p: [h.x + 2.35 * side, 4.8, h.z + 3.1, h.x + 0.6 * side, 0.9, h.z - 1.6, 36] }, { t: 1.25, p: [...J] }, { t: 2.2, p: f }];
+/** Выход: камера ныряет к точке стыка и поднимается уже над полем. c: где камера сейчас, q: темп. */
+export const riseKeys = (c, h, q, J, b, side = 1) => [
+  { t: (q > 1 ? 0.57 : 0.5) * q, p: [lerp(c[0], J[0], 0.42) - 0.9, lerp(c[1], J[1], 0.4), lerp(c[2], J[2], 0.34), lerp(c[3], J[0], 0.4) - 0.5, J[4] + 0.4, lerp(c[5], J[2], 0.52), 35] },
+  { t: RISE * q, p: [J[0] - 0.1, J[1] + 0.05, J[2] + 0.1, J[3] + 0.1, J[4], J[5] + 0.15, J[6]] },
+  { t: 1.2 * q, p: [h.x + 3.9 * side, 5.6, h.z + 5.4, h.x + 0.5 * side, 1.2, h.z - 0.6, 37] },
+  { t: 1.95 * q, p: b }];
+
 /** Вид мира по умолчанию: как у Prepka. */
 function defaultView(a) {
   if (a > 0.9) { const k = Math.max(1, 1.5 / a); return { at: [3.75, 5.2, 14.8 * k], to: [3.75, 2.95, 0], fov: 34 }; }
@@ -53,7 +72,7 @@ export function makeWorld(opts) {
   /* ---------- место мира относительно поля ---------- */
   const wide = () => stage.camera.aspect > 0.9;
   const finalRel = () => (opts.view ? opts.view(stage.camera.aspect) : defaultView(stage.camera.aspect));
-  const jointAt = (opts.joint?.at ?? opts.J ?? [0, FELT_Y + 1.0, 0]).slice(), jointTo = (opts.joint?.to ?? [jointAt[0] - 0.15, FELT_Y, jointAt[2] - 1.15]).slice(), jointFov = opts.joint?.fov ?? 36;
+  const jointAt = (opts.joint?.at ?? opts.J ?? [0, FELT_Y + 1.0, 0]).slice(), jointTo = (opts.joint?.to ?? [jointAt[0] - 0.15, FELT_Y, jointAt[2] - 1.15]).slice(), jointFov = opts.joint?.fov ?? 36, jointKey = [...jointAt, ...jointTo, jointFov];
   const offsetX = () => typeof opts.offsetX === 'function' ? opts.offsetX(wide()) : Array.isArray(opts.offsetX) ? (wide() ? opts.offsetX[0] : opts.offsetX[1]) : (opts.offsetX ?? (wide() ? 1.4 : -0.6));
   const O = V(); const placeRoot = () => { O.set(jointAt[0] - offsetX(), FELT_Y, jointAt[2] - 5.5 - finalRel().at[2]); root.position.copy(O); }; placeRoot();
   const finalView = () => { const f = finalRel(); return { at: f.at.map((x, i) => x + O.getComponent(i)), to: f.to.map((x, i) => x + O.getComponent(i)), fov: f.fov }; };
@@ -141,24 +160,14 @@ export function makeWorld(opts) {
     const h = boardHero().p, k = quick || !fresh ? 0.74 : phone ? 1.04 : 1, s = hero.root.scale.x; visits++;
     hero.look(0.34, 0.5, 0.8);
     intro(0.12, quick ? 0.8 : 1);
-    // Вернули с полпути, камера ещё низко: отдельный подход, без отлёта назад.
-    if (!fresh && cam.p[2] < h.z + 11) return go([{ t: 0.85, p: [h.x + 2.35, 4.8, h.z + 3.1, h.x + 0.6, 0.9, h.z - 1.6, 36] }, { t: 1.25, p: [...jointAt, ...jointTo, jointFov] }, { t: 2.2, p: flat(f) }], 1.25);
-    return go([ // дуга справа: над плечом фигурки, над макушкой, в войлок острова
-      { t: 1.05 * k, p: [h.x + 3.6, 9.2, h.z + 9.6, h.x + 0.1, 0.2 + 1.15 * s, h.z, 36] },
-      { t: 1.34 * k, p: [h.x + 2.35, 4.8, h.z + 3.1, h.x + 0.6, 0.9, h.z - 1.6, 36] },
-      { t: 1.73 * k, p: [...jointAt, ...jointTo, jointFov] },
-      { t: 2.68 * k, p: flat(f) }], 1.73 * k);
+    if (!fresh && cam.p[2] < h.z + 11) return go(diveLowKeys(h, jointKey, flat(f)), 1.25);
+    return go(diveKeys(h, s, k, jointKey, flat(f)), DIVE * k);
   }
   function exit({ to } = {}) {
     if (mode === 'board' || mode === 'exit') return Promise.resolve(mode === 'board'); settle(false); const q = mode === 'enter' ? 1.28 : 1; mode = 'exit'; events = []; const b = flat(to ?? stage.view('board')), h = boardHero().p;
     if (!api.active) { hero.look(0, 0, 0.6); return go([{ t: 1.25, p: b }], -1); }
     const extra = hooks.outro?.(); hero.look(0.2, 0.25, 1); if (hero.hat.mode !== 'none') hero.hat.off(0.62, 3.4); events = [[0.1, () => hero.arms.hide(0.72)], ...(Array.isArray(extra) ? extra : [])].sort((a, b) => a[0] - b[0]); clock = 0;
-    const c = cam.p, J = jointAt;
-    return go([ // камера ныряет к полу, проходит войлок и поднимается уже над полем
-      { t: (q > 1 ? 0.57 : 0.5) * q, p: [lerp(c[0], J[0], 0.42) - 0.9, lerp(c[1], J[1], 0.4), lerp(c[2], J[2], 0.34), lerp(c[3], J[0], 0.4) - 0.5, FELT_Y + 0.4, lerp(c[5], J[2], 0.52), 35] },
-      { t: 0.86 * q, p: [J[0] - 0.1, J[1] + 0.05, J[2] + 0.1, jointTo[0] + 0.1, jointTo[1], jointTo[2] + 0.15, jointFov] },
-      { t: 1.2 * q, p: [h.x + 3.9, 5.6, h.z + 5.4, h.x + 0.5, 1.2, h.z - 0.6, 37] },
-      { t: 1.95 * q, p: b }], 0.86 * q);
+    return go(riseKeys(cam.p, h, q, jointKey, b), RISE * q);
   }
   const arrive = () => { path = null; const ok = mode === 'enter' ? 'in' : 'board'; mode = ok; if (ok === 'board') { hero.look(0, 0, 0.6); } settle(true); };
   const move = (dt) => {

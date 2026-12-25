@@ -11,7 +11,9 @@ import { ruFelt } from './ru-title.js';
 import {
   mat, felt, wood, ivory, oak, walnut, group, mesh, box, cord, sew, shade, word as glyphWord,
 } from '../islands/common.js';
-import { print, hem } from '../islands/chore-a.js';
+import { hem } from '../islands/chore-a.js';
+import delaUrl from './assets/ui-dela.woff2';
+import delaRuUrl from './assets/ui-dela-ru.woff2';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI;
 const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
@@ -77,28 +79,87 @@ function clip(g, kit, x, a) {
   bake(cg, false);
   return cg;
 }
-function envelope(g, kit, name, color) {
+function envelope(g, kit, name, color, lab) {
   box(g, color, 0, 0, 0, 2.739, 1.863, 0.201, 0.098);
   hem(g, cream, 2.514, 1.634, 0.104, 0.014, 0.112);
-  for (const s of [-1, 1]) sew(g, cream, [[s * 1.193, -0.739, 0.113], [s * 0.696, -0.312, 0.113]], 0.013, 0.11);
+  for (const s of [-1, 1]) sew(g, cream, [[s * 1.193, -0.739, 0.113], [s * 0.98, -0.555, 0.113]], 0.013, 0.11);
   const flap = [[-1.312, 0.832], [1.312, 0.832], [1.28, 0.656], [0.124, 0.061], [-0.124, 0.061], [-1.28, 0.656]];
   kit.cut(g, color, flap, 0.043, 0.038).position.z = 0.135;
   sew(g, cream, [[-1.233, 0.72, 0.217], [0, 0.104, 0.217], [1.233, 0.72, 0.217]], 0.015, 0.107);
   kit.disk(g, golden, 0, 0.158, 0.241, 0.168, 0.085);
   kit.ring(g, brass, 0, 0.158, 0.289, 0.138, 0.017);
   for (const s of [-1, 1]) kit.disk(g, dark, s * 0.048, 0.159, 0.287, 0.024, 0.01);
-  print(g, name, 0, -0.36, 0.126, 2.189, 0.461, '#fff6dc');
+  label(g, lab, name, 0, -0.37, 0.126, 2.4, 0.9, 'envelope');
   bake(g); noCast(g, [brass, dark, golden]);
   for (const c of g.children) if (c.isMesh && c.material === color && !c.geometry.index) c.castShadow = false;
 }
-function resume(g, kit) {
+function resume(g, kit, lab) {
   const sheet = [[-1.201, 0.025], [1.201, 0.025], [1.201, -1.471], [0.666, -2.006], [-1.201, -2.006]];
   kit.cut(g, ivory, sheet, 0.073).position.z = -0.026;
   kit.cut(g, fold, [[0.666, -2.006], [0.666, -1.471], [1.201, -1.471]], 0.031, 0.016).position.z = 0.074;
   box(g, brass, 0, -0.358, 0.079, 1.817, 0.047, 0.019);
-  print(g, t('Résumé'), 0, -0.845, 0.093, 2.062, 0.481, '#3b2840', true);
+  label(g, lab, t('Résumé'), 0, -0.81, 0.093, 2.5, 1.09375, 'paper');
   for (let i = 0; i < 3; i++) box(g, sea, -0.139 - 0.093 * i, -1.258 - 0.17 * i, 0.08, 1.596 - 0.186 * i, 0.041, 0.023);
   bake(g); noCast(g, [brass, fold]);
+}
+
+/* ---------- надписи: шрифт сайта, войлочные буквы на конвертах и чернила на листке ---------- */
+const POST_FONT = 'Dela Post', POST_FONT_RU = 'Dela Post Ru';
+const FALLBACK_FONT = '"Arial Black", Impact, sans-serif';
+const LABEL_CREAM = '#fff6dc', LABEL_EDGE = '#b6824b', PAPER_INK = '#3b2840';
+let postFont = null;
+/** Грузит латинский и кириллический сабсеты Dela Gothic One; если не вышло, остаётся жирный запасной шрифт. */
+function loadPostFont() {
+  if (postFont) return postFont;
+  const face = (family, url) => new FontFace(family, `url(${url})`).load();
+  postFont = Promise.allSettled([face(POST_FONT, delaUrl), face(POST_FONT_RU, delaRuUrl)])
+    .then((list) => { for (const r of list) if (r.status === 'fulfilled') document.fonts.add(r.value); });
+  return postFont;
+}
+function drawLabel(cv, text, kind) {
+  const W = cv.width, H = cv.height, g = cv.getContext('2d'), paper = kind === 'paper';
+  g.clearRect(0, 0, W, H);
+  const F = paper ? 176 : 150, tr = F * (paper ? 0.012 : 0.03), Y = paper ? 290 : 235;
+  const family = /[\u0400-\u04FF]/.test(text) ? POST_FONT_RU : POST_FONT;
+  const setFont = (c) => { c.font = `400 ${F}px "${family}", ${FALLBACK_FONT}`; c.textAlign = 'left'; c.textBaseline = 'alphabetic'; };
+  setFont(g);
+  const chars = Array.from(text), widths = chars.map((ch) => g.measureText(ch === 'é' ? 'e' : ch).width);
+  let x = (W - widths.reduce((a, b) => a + b, 0) - tr * (chars.length - 1)) / 2;
+  const xs = widths.map((w) => { const p = x; x += w + tr; return p; });
+  if (paper) { // в латинском сабсете нет «é»: пишем «e» и ставим акут сами
+    g.fillStyle = PAPER_INK;
+    chars.forEach((ch, i) => {
+      g.fillText(ch === 'é' ? 'e' : ch, xs[i], Y); if (ch !== 'é') return;
+      const top = Y - g.measureText('e').actualBoundingBoxAscent - F * 0.05, c = xs[i] + widths[i] / 2;
+      g.beginPath(); g.moveTo(c - F * 0.1, top); g.lineTo(c + F * 0.05, top); g.lineTo(c + F * 0.2, top - F * 0.17); g.lineTo(c - F * 0.01, top - F * 0.17); g.fill();
+    });
+    return;
+  }
+  const paint = (c, color, dy = 0) => { setFont(c); c.fillStyle = color; chars.forEach((ch, i) => c.fillText(ch, xs[i], Y + dy)); };
+  const off = (fn) => { const c = document.createElement('canvas'); c.width = W; c.height = H; fn(c.getContext('2d')); return c; };
+  // Нижний более тёмный край: та же надпись чуть ниже.
+  paint(g, LABEL_EDGE, 6); paint(g, LABEL_EDGE, 5); paint(g, LABEL_CREAM);
+  // Лёгкое зерно войлока внутри букв.
+  const glyph = off((c) => paint(c, '#000'));
+  g.drawImage(off((c) => {
+    let s = 4711; const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 5200; i++) {
+      c.fillStyle = `rgba(${rnd() < 0.55 ? '120,82,44' : '255,253,242'},${(0.04 + rnd() * 0.08).toFixed(3)})`;
+      c.beginPath(); c.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 1.4, 0, 7); c.fill();
+    }
+    c.globalCompositeOperation = 'destination-in'; c.drawImage(glyph, 0, 0);
+  }), 0, 0);
+}
+function label(g, lab, text, x, y, z, width, height, kind) {
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = kind === 'paper' ? 448 : 384;
+  const map = new THREE.CanvasTexture(cv);
+  map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = lab.aniso; map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
+  map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter;
+  const draw = () => { drawLabel(cv, text, kind); map.needsUpdate = true; };
+  draw(); lab.list.push({ draw, map });
+  const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
+  const o = mesh(g, new THREE.PlaneGeometry(width, height), material, x, y, z);
+  o.castShadow = o.receiveShadow = false; o.name = text;
 }
 
 /* ---------- заголовок из войлочных букв как в макете ---------- */
@@ -131,6 +192,7 @@ const DROP0 = 1.3, FLAG_DOWN = -1.25;
 
 export function makePost({ stage, phone = stage.phone, hero }) {
   const rnd = seeded(47), kit = buildKit(phone);
+  const lab = { list: [], aniso: Math.min(8, stage.renderer.capabilities.getMaxAnisotropy()) }, fontReady = loadPostFont();
   let world = null, rootRef = null;
   const S = {
     T: 0, mode: 'board', started: false, done: false, leaving: false, idle: false, nextIdle: 0, lastAct: '', act: null, poll: 0, peek: 0, nextPeek: 0,
@@ -148,7 +210,10 @@ export function makePost({ stage, phone = stage.phone, hero }) {
   const ropeM4 = new THREE.Matrix4(), ropeQ = new THREE.Quaternion(), ropeP = V(), ropeS = V(), ropeDir = V(), Y_AXIS = V(0, 1, 0);
   const tV = V(), tV2 = V(), tV3 = V(), tQ = new THREE.Quaternion(), tQ2 = new THREE.Quaternion(), tE = new THREE.Euler(), heroQ = new THREE.Quaternion();
   const gripL = V(), gripR = V(), handT = V(), mailLocalQ = new THREE.Quaternion();
-  const MAIL_P = V(-0.03, 0.7, 0.97), MAIL_R = { x: -0.216, y: 0, z: -0.104 };
+  // Письмо в осях героя. Сначала стоит на полу, прислонённое к нему, потом его держат на весу. Между лицом и письмом всегда есть зазор.
+  const MAIL_P = V(-0.02, 0.69, 1.0), MAIL_R = { x: -0.05, y: 0, z: -0.055 }, MAIL_STAND = { y: 0.64, z: 1.14, x: -0.28, rz: -0.02 };
+  // Ладонь прижата к боковому ребру, палец выходит на переднюю сторону.
+  const GRIP = V(1.63, 0.28, -0.17), THUMB = 0.6;
   let heroSkull = null;
   const KNOCK = V(1.66, 1.32, 0.5);
 
@@ -211,7 +276,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       items = ITEMS.map((it) => {
         const g = group(art, it.x, high(it.x), -0.402); g.rotation.z = Math.atan(0.042 * it.x);
         const body = group(g, 0, 0, 0);
-        if (it.name === 'resume') resume(body, kit); else envelope(group(body, 0, -0.923, 0), kit, it.label, it.color);
+        if (it.name === 'resume') resume(body, kit, lab); else envelope(group(body, 0, -0.923, 0), kit, it.label, it.color, lab);
         const pegs = [clip(g, kit, -0.809, -0.14), clip(g, kit, 0.78, 0.079)];
         return {
           ...it, g, body, pegs,
@@ -223,7 +288,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       // Красный конверт в руках героя.
       mail = group(rootRef, 0, 0, 0);
       mail.name = 'email';
-      envelope(mail, kit, t('Email'), red);
+      envelope(mail, kit, t('Email'), red, lab);
 
       // Заголовок.
       titleW = buildTitle(rootRef, false, 'Finish', red);
@@ -237,9 +302,9 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     swapped(inside) {
       if (!heroSkull) heroSkull = hero.head.children.find((c) => c.isMesh && c.material === hero.materials.wool && c.geometry.attributes.position.count > 12000) ?? null;
       if (heroSkull) heroSkull.castShadow = !inside;
-      if (!inside) return;
+      if (!inside) { hero.arms.left.hand.rotation.y = hero.arms.right.hand.rotation.y = 0; return; }
       applyLayout(); resetVisit();
-      hero.look(0, -0.26, 0.4);
+      hero.look(0, -0.08, 0.4);
       if (S.pendingIntro) { for (const [t, f] of S.pendingIntro) at(S.T + t, f); S.pendingIntro = null; }
     },
 
@@ -248,7 +313,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
         S.leaving = false; S.idle = true; clearEv();
         hero.arms.show(0.5); S.reachL.to(1, 0.4); S.reachR.to(1, 0.4); S.lift.to(1, 0.55);
         S.heroDx.to(0, 0.35); S.tapArm.to(0, 0.25);
-        at(S.T + 0.35, () => { if (!S.act) hero.look(0.04, 0.02, 0.6); });
+        at(S.T + 0.35, () => { if (!S.act) hero.look(0.04, 0.1, 0.6); });
         S.nextIdle = S.T + 14 + rnd() * 8;
         return [[0.05, () => { S.str.to(0, 0.4); }]];
       }
@@ -258,9 +323,9 @@ export function makePost({ stage, phone = stage.phone, hero }) {
 
     outro() {
       S.leaving = true; S.idle = false; S.act = null; S.poll = 0; clearEv();
-      // Недоделанный вход мягко доводим: конверты опускаются, флажок встаёт, конверт в руках поднят.
+      // Недоделанный вход мягко доводим: конверты опускаются, флажок встаёт, письмо герой ставит обратно на пол: руки сейчас исчезнут.
       for (const it of items) { it.drop.to(0, 0.42); it.swing.to(0, 0.6); it.clipS.to(0, 0.4); it.tilt.to(0, 0.4); }
-      S.flag.to(0, 0.7); S.lift.to(1, 0.45); S.tapArm.to(0, 0.25); S.heroDx.to(0, 0.3);
+      S.flag.to(0, 0.7); S.lift.to(0, 0.6); S.tapArm.to(0, 0.25); S.heroDx.to(0, 0.3);
       S.out.to(0, 0.4); S.str.to(0, 0.35); S.lean.to(0, 0.4); S.hop.to(0, 0.4);
       return [[0.05, () => hero.look(0.2, 0.2, 0.6)]];
     },
@@ -303,6 +368,8 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     hooks,
   });
   world = worldApi;
+  // Надписи перерисовываются готовым шрифтом до первого кадра мира: warm() ждёт ready.
+  worldApi.ready = Promise.all([worldApi.ready, fontReady.then(() => { for (const l of lab.list) l.draw(); })]);
 
   /* ---------- раскладка и кадр ---------- */
   function hideScreen() {
@@ -348,7 +415,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     S.reachL.set(1); S.reachR.set(1); S.out.set(0); S.str.set(0); S.strTilt.set(0);
     S.heroDx.set(0); S.tapArm.set(0); S.lean.set(0); S.hop.set(0); S.shX.set(0); S.shZ.set(0); S.shY.set(0); S.flap.set(0);
     S.peekOut = 0; S.peekT = -1;
-    hero.arms.show(0.01); hero.arms.finish(); hero.look(0.04, 0.02, 0.2);
+    hero.arms.show(0.01); hero.arms.finish(); hero.look(0.04, 0.1, 0.2);
     S.idle = true; S.done = true; S.nextIdle = S.T + 20 + rnd() * 15; S.nextPeek = S.T + 8 + rnd() * 6;
   }
   function kickSag(it, v) {
@@ -366,6 +433,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     const base = Math.max(0, S.out.x, S.out.v * 0.1);
     const goal = Math.min(1.05, base + 0.58);
     S.out.to(goal, 0.56).then((ok) => { if (ok && S.out.goal > 0.01) S.out.to(0, 0.95); });
+    bounce(0.14, 0.3, 0.42); // шаг вперёд вместе с письмом
   }
   function introEvents() {
     const list = [];
@@ -377,8 +445,9 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     };
     drop(0, 0.12); drop(1, 0.42); drop(2, 0.72);
     list.push([0.32, () => S.flag.to(0, 0.8)]);
-    list.push([0.84, () => { S.lift.to(1, 0.86); hero.look(0.0, -0.2, 0.5); }]);
-    list.push([1.6, () => { if (!S.act) hero.look(0.05, 0.02, 0.62); }]);
+    list.push([0.7, () => { hero.kick(0.7); }]); // присел перед подъёмом: у письма есть вес
+    list.push([0.84, () => { S.lift.to(1, 0.86); }]);
+    list.push([0.9, () => { if (!S.act) hero.look(0.05, 0.1, 0.62); }]); // голова поднимается вместе с письмом
     list.push([1.76, () => { bounce(0.08, 0.42, 0.6); }]);
     list.push([2.3, () => {
       if (S.leaving) return;
@@ -440,13 +509,13 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     const boxX = -1.05 * artS, hx = S.heroX * artS, act = { kind, t: 0 };
     S.act = act;
     const now = () => (S.act === act ? 1 : 0);
-    const lookBox = () => hero.look(clamp(Math.atan2(boxX - (hx + S.heroDx.x), 4.6), -0.9, 0.9), -0.17, 0.75);
+    const lookBox = () => hero.look(clamp(Math.atan2(boxX - (hx + S.heroDx.x), 4.6), -0.9, 0.9), 0.05, 0.75);
     const lookLine = () => hero.look(clamp(Math.atan2(-hx - S.heroDx.x, 5.0), -0.7, 0.7), 0.44, 0.8);
-    const lookYou = () => hero.look(0.04, 0.02, 0.7);
+    const lookYou = () => hero.look(0.04, 0.1, 0.7);
     if (kind === 'mailbox') { lookBox(); }
     else if (kind === 'line') { lookLine(); }
     else if (kind === 'straighten') {
-      hero.look(0.0, -0.1, 0.55); S.str.to(1, 0.55); S.strTilt.kick(0.9);
+      hero.look(0.0, 0.0, 0.55); S.str.to(1, 0.55); S.strTilt.kick(0.9);
       at(S.T + 0.95, () => { if (!now()) return; S.strTilt.kick(-0.7); S.strTilt.kick(0.35); });
       at(S.T + 1.35, () => { if (!now()) return; S.str.to(0, 0.6); });
       at(S.T + 2.0, () => { if (!S.leaving) lookYou(); });
@@ -468,7 +537,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     if (!S.act) return;
     if (S.act.kind === 'straighten') S.str.to(0, 0.45);
     if (S.act.kind === 'tap') { S.tapArm.to(0, 0.5); S.heroDx.to(0, 0.6); S.lean.to(0, 0.5); }
-    if (softLook) hero.look(0.04, 0.02, 0.6);
+    if (softLook) hero.look(0.04, 0.1, 0.6);
     S.act = null;
   }
   function stepAct(dt) {
@@ -477,7 +546,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       S.act.t += dt;
       const a = S.act, t = a.t;
       const need = a.kind === 'tap' ? 3.4 : a.kind === 'straighten' ? 2.25 : 2.05;
-      if (t >= need) { S.act = null; if (S.idle && !S.leaving) hero.look(0.04, 0.02, 0.65); }
+      if (t >= need) { S.act = null; if (S.idle && !S.leaving) hero.look(0.04, 0.1, 0.65); }
       return;
     }
     if (S.T >= S.nextIdle) {
@@ -505,7 +574,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     S.flag.update(dt); S.flap.update(dt); S.shX.update(dt); S.shZ.update(dt); S.shY.update(dt);
 
     // Герой: положение в корне мира.
-    const hx = S.heroX * artS + S.heroDx.x, hs = S.heroS * artS, hz = S.heroZ * artS + 0.32 * S.out.x * hs; // конверт показывает всем телом, не одними руками
+    const hx = S.heroX * artS + S.heroDx.x, hs = S.heroS * artS, hz = S.heroZ * artS + 0.4 * S.out.x * hs; // конверт показывает всем телом, не одними руками
     hero.root.position.set(hx, Math.max(0, S.hop.x), hz);
     hero.root.rotation.set(0, S.heroYaw, S.lean.x);
     hero.root.updateMatrixWorld(true);
@@ -515,11 +584,12 @@ export function makePost({ stage, phone = stage.phone, hero }) {
 
     // Красный конверт: местная поза в системе героя.
     const u = S.lift.x, o = S.out.x, st = S.str.x;
-    const tk0 = clamp(S.tapArm.x, 0, 1), lpX = MAIL_P.x + 0.05 * st - 0.03 * o + 0.2 * tk0;
-    const lpY = MAIL_P.y + lerp(-0.33, 0, u) + 0.09 * o + 0.028 * st;
-    const lpZ = MAIL_P.z + lerp(-0.05, 0, u) + 0.08 * o - 0.34 * tk0;
-    const rx = MAIL_R.x + 0.3 * (1 - clamp(u, -0.2, 1.3)) - 0.35 * o + 0.05 * S.tapArm.x;
-    const rz = MAIL_R.z + 0.1 * st + 0.09 * clamp(S.strTilt.x, -0.6, 0.6) - 0.16 * tk0;
+    const tk0 = clamp(S.tapArm.x, 0, 1), nod = hero.head.rotation.x, yieldZ = 0.42 * (nod + Math.hypot(nod, 0.1)); // наклонил голову: отвёл письмо от лица
+    const lpX = MAIL_P.x + 0.05 * st - 0.03 * o + 0.06 * tk0;
+    const lpY = lerp(MAIL_STAND.y, MAIL_P.y, u) + 0.03 * o + 0.04 * st - 0.8 * S.lean.x; // герой накренился: угол письма не должен чиркнуть по полу
+    const lpZ = lerp(MAIL_STAND.z, MAIL_P.z, u) + 0.08 * o + yieldZ;
+    const rx = lerp(MAIL_STAND.x, MAIL_R.x, u) - 0.1 * o;
+    const rz = lerp(MAIL_STAND.rz, MAIL_R.z, u) + 0.1 * st + 0.07 * o + 0.05 * clamp(S.strTilt.x, -0.6, 0.6) + 0.1 * tk0; // без правой руки свободный край проседает
     tE.set(rx, MAIL_R.y, rz, 'XYZ'); mailLocalQ.setFromEuler(tE);
     tV.set(lpX, lpY, lpZ).multiplyScalar(hs).applyQuaternion(heroQ).add(hero.root.position);
     mail.position.copy(tV);
@@ -528,8 +598,8 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     mail.updateMatrixWorld(true);
 
     // Кисти точно на боках конверта; правая рука на время стука уходит к ящику.
-    gripL.set(1.324, -0.119, 0.042); mail.localToWorld(gripL);
-    gripR.set(-1.324, -0.119, 0.042); mail.localToWorld(gripR);
+    gripL.copy(GRIP); mail.localToWorld(gripL);
+    gripR.set(-GRIP.x, GRIP.y, GRIP.z); mail.localToWorld(gripR);
     const tk = clamp(S.tapArm.x, 0, 1), tks = ss(tk, 0, 1);
     handT.lerpVectors(gripR, tapWorld, tks);
     if (tks > 0.001) handT.y += 0.12 * Math.sin(PI * tks);
@@ -538,6 +608,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     hero.arms.left.sag = lerp(0.16, 0.05, gl); hero.arms.left.place(grow);
     hero.arms.right.aim(handT); hero.arms.right.target.lerp(hero.arms.right.rest, 1 - gr);
     hero.arms.right.sag = lerp(0.16, 0.05, gr); hero.arms.right.place(grow);
+    hero.arms.left.hand.rotation.y = THUMB * gl; hero.arms.right.hand.rotation.y = -THUMB * gr * (1 - tks);
 
     // Верёвка, конверты и прищепки.
     for (const it of items) {

@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Glide, Soft, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss } from './motion.js';
-import { cells, islands } from './cells.js';
+import { islands } from './cells.js';
+import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
 import woodCol from './tex/wood_col.jpg';
@@ -70,7 +71,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   const rectShape = (w, h, r = 0.05) => { const s = new THREE.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h); s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; };
 
   /* ---------- место мира относительно поля ---------- */
-  const home = cells[islands.remotable.cell].pos, J = [home.x + 1.0, FELT_Y + 1.0, home.z - 3.25];
+  const J = [islands.remotable.x + 0.5, FELT_Y + 1.0, islands.remotable.z + 1.5], JOINT = [...J, J[0] - 0.15, FELT_Y, J[2] - 1.15, 36], SIDE = -1; // J: перед дверями, у слова; остров левее клетки, поэтому дуга зеркальная
   const wide = () => stage.camera.aspect > 0.9;
   const finalRel = () => { const a = stage.camera.aspect; if (a > 0.9) { const k = Math.max(1, 1.6 / a); return { at: [3.1, 6.0, -0.5 + 16.5 * k], to: [3.1, 2.6, -0.5], fov: 34 }; } return { at: [0, 7.4, 22.2 * Math.max(1, 0.4618 / a)], to: [0, -0.75, 0], fov: 38 }; };
   const O = V(J[0] - (wide() ? 1.4 : -0.6), FELT_Y, J[2] - 5.5 - finalRel().at[2]); root.position.copy(O);
@@ -84,7 +85,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
 
   // Задник из синего войлока и дно моря: края далеко за кадром.
   addMesh(root, rb(70, 34, 0.5, 0.16, 2).translate(0, 13, -9.25), feltMat(BLUE, 0.45), false);
-  { const g = new THREE.PlaneGeometry(64, 18, 1, 1).rotateX(-PI / 2); const m = addMesh(root, g, feltMat('#173A72', 0.6), false); m.position.set(0, 0.12, -0.6); }
+  { const g = new THREE.PlaneGeometry(64, 54, 1, 1).rotateX(-PI / 2), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setY(i, 3 * u.getY(i) - 2); const m = addMesh(root, g, feltMat('#173A72', 0.6), false); m.position.set(0, 0.12, 17.4); } // к зрителю дно тянется за точку стыка: камера влетает над ним
 
   /* ---------- слово из войлочных букв ---------- */
   const word = new THREE.Group(), letters = [], letterMat = feltMat('#ffffff', 0.5, { vertexColors: true }); root.add(word);
@@ -349,7 +350,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
 
   /* ---------- состояние и пружины ---------- */
   const cam = still(flat(stage.view('board'))), saved = { parent: null, p: V(), q: new THREE.Quaternion(), s: V(1, 1, 1) };
-  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, events = [], veil = 0, enterFresh = false, introClosed = false, gazeGoal = 'laptop', gazeSeq = 0, gazeNext = 0, autoArmed = false;
+  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, events = [], veil = 0, enterFresh = false, introClosed = false, gazeGoal = 'laptop', gazeSeq = 0, gazeNext = 0, autoArmed = false;
   const auto = { nextDoor: 0, nextAt: 0, door: -1, closeAt: 0 };
   const balance = { z: new Soft(0, 0.36, 0.35), x: new Soft(0, 0.36, 0.35) };
   const bodyYaw = new Spring(0, 0.5, 0.85), bodyPitch = new Spring(0, 0.5, 0.8), armLag = new Spring(0, 0.45, 0.9);
@@ -395,7 +396,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
     for (const d of doors) { d.targetOpen = false; d.hold = null; d.spring.set(0); d.goalG.set(0); d.handleS.set(0); d.latch.set(0); d.kickX.set(0); d.kickZ.set(0); }
     boat.rise.set(-1.95); boat.sink.set(0); boat.rollK.set(0); boat.pitchK.set(0); boat.yawS.set(0);
     lidKick.set(0); lidClose.set(1); holdGlide.set(0); bodyYaw.set(0); bodyPitch.set(0.06); armLag.set(0); bodyYawGoal.set(0); bodyPitchGoal.set(0.06); armGoal.set(0); balance.z.set(0); balance.x.set(0); gazeNext = 1e9;
-    queue(0.62, () => hero.arms.show(0.55)); // руки появляются, пока лодка ещё за гребнем
+    queue(0.62, () => hero.arms.show(0.55)); // руки появляются под пеленой, пока лодка ещё за гребнем
     queue(1.35, () => boat.rise.to(0, 0.42)); // лодка выходит из-за волны и оседает на 8%
     queue(1.95, () => { openDoor(1, 1.95, 'intro'); }); // герой поднимает голову, центральная дверь открывается
   }
@@ -413,18 +414,7 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
     hero.root.updateMatrixWorld(true); hero.still();
   }
 
-  const introEnd = 3.0;
-  function pathKeysEnter() {
-    const K = [
-      { t: 0.45, ...locKey(0.80, 1.55, 4.70, 0.00, 2.80, -2.40, 36) },
-      { t: 1.05, ...locKey(1.00, 2.25, 5.80, 0.10, 2.75, -2.40, 35.5) },
-      { t: 1.60, ...locKey(2.20, 4.35, 11.20, 0.40, 2.80, -1.00, 34.6) },
-      { t: 2.35, ...locKey(3.00, 5.80, 15.35, 3.00, 2.65, -0.50, 34.15) },
-      { t: 3.0, p: flat(finalView()) },
-    ]; return K;
-  }
-  function locKey(ax, ay, az, tx, ty, tz, fov) { return { p: [O.x + ax, O.y + ay, O.z + az, O.x + tx, O.y + ty, O.z + tz, fov] }; }
-  function pathKeysExit(boardFlat) { return [{ t: 0.8, p: boardFlat }]; }
+  const introEnd = 3.0, introAt = 1.0; // introAt: с какой секунды вступления начинается мир на стыке: лодка всплывает, когда камера поднимает взгляд
 
   function finishIntro() {
     T = Math.max(T, introEnd); let guard = 0; while (events.length && events[0].t <= T + 1e-6 && guard++ < 200) events.shift().fn();
@@ -438,26 +428,26 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
   const go = (keys, jt, fresh = false) => { path = new Path({ p: [...cam.p], v: [...cam.v], a: [...cam.a] }, keys); pt = 0; joint = jt; enterFresh = fresh; return new Promise((r) => { done = r; }); };
   function enter({ from } = {}) {
     if (mode === 'in' || mode === 'enter') return Promise.resolve(mode === 'in'); settle(false); if (mode === 'board') Object.assign(cam, still(flat(from ?? stage.view('board'))));
-    const fresh = mode === 'board'; mode = 'enter'; const f = finalView();
+    const fresh = mode === 'board', quick = visits > 0; mode = 'enter'; const f = finalView();
     if (api.active) { intro(0.05, 0.85); return go([{ t: 1.25, p: flat(f) }], -1); }
-    const h = boardHero().p;
-    hero.look(0.34, 0.5, 0.8);
+    const h = boardHero().p, k = quick || !fresh ? 0.74 : phone ? 1.04 : 1, s = hero.root.scale.x; visits++;
+    hero.look(0.34 * SIDE, 0.5, 0.8);
     resetFresh();
-    if (!fresh && cam.p[2] < h.z + 11) return go([{ t: 0.85, p: [h.x + 2.35, 4.8, h.z + 3.1, h.x + 0.6, 0.9, h.z - 1.6, 36] }, { t: 1.25, p: [...J, J[0] - 0.15, FELT_Y, J[2] - 1.15, 36] }, { t: 2.2, p: flat(f) }], 1.25, false);
-    return go(pathKeysEnter(), 0.45, true);
+    if (!fresh && cam.p[2] < h.z + 11) return go(diveLowKeys(h, JOINT, flat(f), SIDE), 1.25, true);
+    return go(diveKeys(h, s, k, JOINT, flat(f), SIDE), DIVE * k, true);
   }
   const intro = (from, k = 1) => { // быстрый возврат внутрь: мир уже живёт, камера просто доезжает
     events = [[0.1, () => hero.look(0.12, -0.25, 0.5)], [0.3, () => hero.arms.show(0.55 * k)], [0.5, () => setGaze('laptop', 0.5)]].map(([t, f]) => [t * (k < 1 ? 0.85 : 1) + from, f]); T = Math.max(T, 0); for (const [t, fn] of events) queue(t, fn);
   };
   function exit({ to } = {}) {
-    if (mode === 'board' || mode === 'exit') return Promise.resolve(mode === 'board'); settle(false); mode = 'exit'; events = []; const b = flat(to ?? stage.view('board'));
+    if (mode === 'board' || mode === 'exit') return Promise.resolve(mode === 'board'); settle(false); const q = mode === 'enter' ? 1.28 : 1; mode = 'exit'; events = []; const b = flat(to ?? stage.view('board'));
     if (!api.active) { hero.look(0, 0, 0.6); return go([{ t: 1.25, p: b }], -1); }
-    // Внутри мира: герой прижимает крышку 0–0.20 с, дверь закрывается 0.15–0.45, камера уходит вверх к полю 0.25–0.80.
+    // Внутри мира: герой прижимает крышку 0–0.20 с, дверь закрывается 0.15–0.45, камера тем временем ныряет к стыку.
     events = [];
     queue(0, () => { lidClose.to(0, 0.20); holdGlide.to(0, 0.15); });
     queue(0.15, () => { for (const d of doors) { if (d.targetOpen) { closeDoor(d.n, T); auto.door = -1; } } autoArmed = true; auto.nextAt = 1e12; });
     hero.look(0.18, -0.06, 0.55);
-    return go(pathKeysExit(b), 0.44);
+    return go(riseKeys(cam.p, boardHero().p, q, JOINT, b, SIDE), RISE * q);
   }
   const arrive = () => { path = null; const ok = mode === 'enter' ? 'in' : 'board'; mode = ok; if (ok === 'board') hero.look(0, 0, 0.6); settle(true); };
   const boardHero = () => hero.root.parent === boat.root ? saved : { p: hero.root.position };
@@ -466,8 +456,8 @@ export function makeRemotable({ stage, phone = stage.phone, hero }) {
       const before = pt; pt = Math.min(path.end, pt + dt); path.at(pt, cam);
       if (joint >= 0 && before < joint && pt >= joint) {
         const inside = mode === 'enter'; swap(inside);
-        if (inside) { T = Math.max(T, joint); if (enterFresh) { gazeSeq++; hero.look(lookAt.laptop[0], lookAt.laptop[1], 0); } bodyYaw.set(0); bodyPitch.set(0.06); bodyYawGoal.set(0); bodyPitchGoal.set(0.06); armLag.set(0); armGoal.set(0); }
-        else { events = []; hero.look(0.8, 0.35, 0); hero.look(0.3, 0.3, 0.8); hero.kick(1.3); }
+        if (inside) { T = Math.max(T, introAt); if (enterFresh) { gazeSeq++; hero.look(lookAt.laptop[0], lookAt.laptop[1], 0); } bodyYaw.set(0); bodyPitch.set(0.06); bodyYawGoal.set(0); bodyPitchGoal.set(0.06); armLag.set(0); armGoal.set(0); }
+        else { events = []; hero.look(0.8 * SIDE, 0.35, 0); hero.look(0.3 * SIDE, 0.3, 0.8); hero.kick(1.3); }
       }
       veil = joint < 0 ? 0 : pt < joint ? ss(pt, joint - 0.15, joint - 0.01) : 1 - ss(pt, joint + 0.01, joint + 0.19);
       if (pt >= path.end) { const e = path.K.at(-1).p; Object.assign(cam, still(e)); arrive(); }

@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Spring, SpringV3, clamp, lerp, ss, minJerk } from './motion.js';
 import { Soft, seeded } from './hero.js';
+import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
 import { felt, wood, mat, ivory, oak, walnut, group, put, mesh, shade, word, box, ball, cyl, ring, cord, cut, sew } from '../islands/common.js';
 import { lang } from './lang.js';
 import { ruFelt } from './ru-title.js';
@@ -298,9 +299,15 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     const jb = new Batch();
     jb.add(cream, TOR(0.345, 0.028, phone ? 6 : 8, phone ? 20 : 32), mat4(0, 0.895, 0, PI / 2, 0, 0));
     jb.add(cream, TOR(0.335, 0.026, phone ? 6 : 8, phone ? 20 : 32), mat4(0, 0.845, 0, PI / 2, 0, 0));
-    jb.add(walnut, CYL(0.27, 0.25, 0.12, phone ? 18 : 28), mat4(0.56, 0.1, 0.18, 0, 0.3, 1.05));
     jb.build(jar, true, true);
     shade(root, JAR.x, JAR.z, 1.55, 1.35, 0.45);
+  }
+  // Крышка стоит на столе отдельно от банки, чтобы её покачивание не уводило крышку в столешницу.
+  const jarLid = new THREE.Group(); jarLid.position.set(JAR.x, JAR.y, JAR.z); root.add(jarLid);
+  {
+    const lb = new Batch();
+    lb.add(walnut, CYL(0.26, 0.26, 0.13, phone ? 32 : 48), mat4(0.6075, 0.2569, 0.3507, 0, 1.9199, 1.0123));
+    lb.build(jarLid, true, true);
   }
 
   /* ---------- настольная лампа за банкой: до ноутбука не достаёт ---------- */
@@ -339,7 +346,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
 
   /* ---------- состояние ---------- */
   const cam = still(flat(stage.view('board')));
-  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, clock = 0, veil = 0;
+  let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, clock = 0, veil = 0;
   const veilMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector3(0.065, 0.085, 0.2) }, uK: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, uK); }' });
   const veils = [scene, stage.scene].map((s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), veilMat); m.frustumCulled = false; m.renderOrder = 999; m.visible = false; s.add(m); return m; });
   const savedParent = hero.root.parent, savedP = hero.root.position.clone(), savedQ = hero.root.quaternion.clone(), savedS = hero.root.scale.clone(), savedBodyY = hero.body.position.y, savedStand = hero.stand.visible;
@@ -363,6 +370,10 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const CATCH_OFF = [];
 
   /* ---------- камера и стык ---------- */
+  // Путь камеры целиком лежит в координатах поля. Мир построен вокруг своего нуля, поэтому внутри из пути вычитается SHIFT:
+  // камера влетает в экран ноутбука на острове Night и вылетает из экрана большого ноутбука.
+  const JOINT = [-8.9, 1.5, -2.5, -9.43, 0.71, -4.64, 36], INSIDE = [1.85, 2.77, 1.45], SHIFT = JOINT.map((x, i) => i < 6 ? JOINT[i % 3] - INSIDE[i % 3] : 0);
+  const onBoard = (v) => flat(v).map((x, i) => x + SHIFT[i]);
   const wide = () => stage.camera.aspect > 0.95 && !phone;
   const finalView = () => frameView(stage.camera.aspect, phone);
   const settle = (ok) => { const d = done; done = null; d?.(ok); };
@@ -388,7 +399,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   function swap(inside) {
     if (inside === api.active) return; api.active = inside;
     if (inside) {
-      root.add(hero.root); hero.root.position.set(HERO.x, HERO.y, HERO.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s);
+      savedP.copy(hero.root.position); root.add(hero.root); hero.root.position.set(HERO.x, HERO.y, HERO.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s);
       hero.stand.visible = false; hero.body.position.y = 0; for (const [o] of heroCast) o.castShadow = false; hero.still(); hero.arms.grow.set(0); hero.look(0.28, 0.1, 0); hero.lids.set(SQUINT); hero.finish(); hero.update(0);
       resetInside(); eventsFor(false); resetFlag = true;
     } else {
@@ -401,33 +412,23 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     events = [[0.28 * (quick ? 0.8 : 1), () => hero.arms.show(0.7)]]; clock = 0;
   }
   const go = (keys, jt) => { path = new Path({ p: [...cam.p], v: [...cam.v], a: [...cam.a] }, keys); pt = 0; joint = jt; return new Promise((r) => { done = r; }); };
-  const boardHero = () => hero.root.parent === root ? { p: { x: HERO.x, y: HERO.y, z: HERO.z } } : { p: hero.root.position };
+  const boardHero = () => hero.root.parent === root ? { p: savedP } : { p: hero.root.position };
   function enter({ from } = {}) {
     if (mode === 'in' || mode === 'enter') return Promise.resolve(mode === 'in'); settle(false);
     if (mode === 'board') Object.assign(cam, still(flat(from ?? stage.view('board'))));
-    const quick = mode === 'exit' || T > 0.01; // Возврат с полпути: без долгого отлёта.
-    if (api.active) { mode = 'enter'; const f = finalView(); events = [[0.2, () => hero.arms.show(0.6)]]; return go([{ t: 1.15, p: flat(f) }], -1); }
-    mode = 'enter'; const f = finalView(), k = phone ? 1.02 : 1, h = boardHero().p;
-    const A = f.at, F = f.to, dz = A[2] - F[2], Z = (q) => F[2] + q * dz;
-    // Дуга над столом, затем мягкое приближение к экрану и отъезд на итоговый кадр.
-    return go([
-      { t: 0.81 * k, p: [A[0] - 1.71, A[1] + 6.12, Z(0.55), F[0] - 2.075, F[1] - 0.24, Z(0.23), 34.26] },
-      { t: 1.30 * k, p: [A[0] + 1.55, A[1] + 2.88, Z(0.335), F[0] - 0.525, F[1] - 0.2, Z(0.05), 32.05] },
-      { t: 1.60 * k, p: [A[0] + 2.21, A[1] + 0.74, Z(0.283), F[0] - 0.086, F[1] + 0.19, Z(0.02), 31.22] },
-      { t: 2.62 * k, p: flat(f) },
-    ], 1.72 * k);
+    const fresh = mode === 'board', quick = visits > 0, f = onBoard(finalView()); mode = 'enter';
+    if (api.active) { events = [[0.2, () => hero.arms.show(0.6)]]; return go([{ t: 1.15, p: f }], -1); }
+    const h = boardHero().p, k = quick || !fresh ? 0.74 : phone ? 1.04 : 1, s = hero.root.scale.x; visits++;
+    hero.look(0.34, 0.5, 0.8);
+    if (!fresh && cam.p[2] < h.z + 11) return go(diveLowKeys(h, JOINT, f), 1.25);
+    return go(diveKeys(h, s, k, JOINT, f), DIVE * k);
   }
   function exit({ to } = {}) {
     if (mode === 'board' || mode === 'exit') return Promise.resolve(mode === 'board'); settle(false);
-    const q = mode === 'enter' ? 1.25 : 1; mode = 'exit'; events = []; const b = flat(to ?? stage.view('board')), h = boardHero().p, c = cam.p, f = finalView(), F = f.to;
+    const q = mode === 'enter' ? 1.28 : 1; mode = 'exit'; events = []; const b = flat(to ?? stage.view('board'));
     if (!api.active) { return go([{ t: 1.15, p: b }], -1); }
     events = []; // При выходе руки прячутся.
-    return go([
-      { t: 0.4 * q, p: [lerp(c[0], F[0], 0.38), c[1] + 0.9, lerp(c[2], F[2], 0.3), F[0], F[1] + 0.02, F[2], 30] },
-      { t: 0.76 * q, p: [lerp(c[0], F[0], 0.81), c[1] + 0.9, F[2] + 0.74, F[0] - 0.12, F[1] + 0.92, F[2] + 0.11, 35.24] },
-      { t: 1.33 * q, p: [h.x + 2.6, 6.9, h.z + 6.35, h.x + 1.98, 2.12, h.z - 1.25, 37.22] },
-      { t: 1.95 * q, p: b },
-    ], 0.76 * q);
+    return go(riseKeys(cam.p, boardHero().p, q, JOINT, b), RISE * q);
   }
   const arrive = () => { path = null; const ok = mode === 'enter' ? 'in' : 'board'; mode = ok; if (ok === 'board') { hero.look(0, 0, 0.5); } settle(true); };
   function move(dt) {
@@ -624,7 +625,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     if (hero.arms.grow.x >= 0.999) { hero.root.updateMatrixWorld(true); hero.arms.left.aim(grip.value).place(1); hero.arms.right.aim(handR.value).place(1); }
   }
 
-  const viewPack = (p) => { for (let i = 0; i < 3; i++) { view.at[i] = p[i]; view.to[i] = p[i + 3]; } view.fov = p[6]; return view; };
+  const viewPack = (p, inside = api.active) => { for (let i = 0; i < 3; i++) { const d = inside ? SHIFT[i] : 0; view.at[i] = p[i] - d; view.to[i] = p[i + 3] - d; } view.fov = p[6]; return view; };
   function poke(name, x = rnd() - 0.5) {
     if (!api.active || !name) return false; const n = +(/\d+$/.exec(name)?.[0] ?? -1), kind = name.replace(/\d+$/, ''), k = Math.sign(x || 1);
     if (kind === 'bug') {
@@ -645,7 +646,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     const boxed = (name, o) => { pickBox.setFromObject(o); if (pickRay.ray.intersectBox(pickBox, pickP)) { const d = pickP.distanceTo(pickRay.ray.origin); if (d < near) { near = d; best = name; } } };
     root.updateMatrixWorld(true);
     for (const b of bugs) if (b.mode !== 'catch' && b.mode !== 'jar') { b.group.getWorldPosition(pickP); test('bug' + b.i, pickP.clone(), 0.62 * LAP.k * b.sc.x); }
-    boxed('jar', jar);
+    boxed('jar', jar); boxed('jar', jarLid);
     boxed('laptop', lid); boxed('laptop', deck);
     test('lamp', lamp.localToWorld(V(0, 1.98, 0)), 0.56); test('lamp', lamp.localToWorld(V(0, 1.1, 0)), 0.4);
     test('hero', hero.head.localToWorld(V(0, 0.72, 0)), 0.86 * HERO.s);
@@ -656,11 +657,11 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     scene, root, active: false, ready: null, enter, exit, poke, pick, layout: () => { root.updateMatrixWorld(true); }, point, caught: 0, oncatch: typeof oncatch === 'function' ? oncatch : null,
     get mode() { return mode; },
     /** Без времени: где камера сейчас. Со временем: точка текущего пути, секунды от его начала. */
-    camera(t) { return viewPack(t === undefined || !path ? cam.p : path.at(t, camOut).p); },
+    camera(t) { return t === undefined || !path ? viewPack(cam.p) : viewPack(path.at(t, camOut).p, joint < 0 ? api.active : (mode === 'enter') === (t >= joint)); },
     finish() {
       if (path) { if (joint >= 0 && pt < joint) swap(mode === 'enter'); pt = path.end; Object.assign(cam, still(path.K.at(-1).p)); veil = 0; const inside = mode === 'enter'; arrive(); if (inside) { for (const e of events.splice(0)) e[1](); hero.finish(); } move(0); }
     },
-    resize() { root.updateMatrixWorld(true); if (mode === 'in') Object.assign(cam, still(flat(finalView()))); },
+    resize() { root.updateMatrixWorld(true); if (mode === 'in') Object.assign(cam, still(onBoard(finalView()))); },
     update(dt) {
       move(dt); const c = api.camera(); stage.look(c.at, c.to, c.fov);
       if (api.active) live(dt); else hero.update(dt);
@@ -668,14 +669,14 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     render() { const c = api.camera(); stage.look(c.at, c.to, c.fov); stage.renderer.render(api.active ? scene : stage.scene, stage.camera); },
     async warm() { await api.ready; swap(true); const c = finalView(); stage.look(c.at, c.to, c.fov); live(0); stage.renderer.render(scene, stage.camera); swap(false); hero.update(0); },
     probes() {
-      const c = cam.p, o = { камера: c.slice(0, 3), 'точка взгляда': c.slice(3, 6), ...(hero.root.parent === root ? hero.probes() : {}) };
+      const c = api.camera(), o = { камера: [...c.at], 'точка взгляда': [...c.to], ...(hero.root.parent === root ? hero.probes() : {}) };
       if (!api.active) return o;
       o.экран = screen.getWorldQuaternion(new THREE.Quaternion()).toArray(); o.фонарь = [aim.value.x, aim.value.y, aim.value.z];
       bugs.forEach((b, i) => { o['жук' + i] = b.group.getWorldPosition(V()).toArray(); });
       return o;
     },
     debug: {
-      O: V(), bugs, jar, lamp, torch, screen, lid, base, deck, aim, targetFromNdc, final: finalView,
+      O: V(), shift: SHIFT, bugs, jar, lamp, torch, screen, lid, base, deck, aim, targetFromNdc, final: finalView,
       get veil() { return veil; }, veilMat, get caught() { return caught; }, stats: () => ({ calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles }),
       bugWorld(i) { bugs[i].group.getWorldPosition(tmpV); return tmpV.toArray(); },
       centers() { root.updateMatrixWorld(true); const o = { hero: hero.head.localToWorld(V(0, 0.72, 0)).toArray(), laptop: screen.localToWorld(V(0, 0, SCREEN_Z)).toArray(), jar: jar.getWorldPosition(V()).toArray(), lamp: lamp.localToWorld(V(0, 1.98, 0)).toArray(), bugs: bugs.map((b) => b.group.getWorldPosition(V()).toArray()) }; return o; },

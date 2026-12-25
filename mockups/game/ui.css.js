@@ -90,7 +90,8 @@ export default `
 /* Листок правил в руках: кнопки поля убраны, «Put it back» стоит сбоку от листка. */
 .nt-bar{transition:opacity 180ms var(--ease-out)}
 .nt-ui.is-holding .nt-bar,.nt-ui.is-diving .nt-bar{opacity:0;visibility:hidden;transition:opacity 180ms var(--ease-out),visibility 0s 180ms}
-.nt-ui.is-holding .nt-skip{min-height:52px;padding:0 22px;font-size:17px;top:calc(20px + env(safe-area-inset-top));right:calc(168px + env(safe-area-inset-right))}
+.nt-ui.is-holding .nt-skip{min-height:52px;padding:0 22px;font-size:17px}
+@media (max-width:420px){.nt-ui.is-holding .nt-skip{padding:0 12px;font-size:15px}}
 
 /* Клавиатурные списки: скрыты, пока на них нет фокуса; кнопка в стиле жетонов. */
 .nt-keys{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));z-index:26;max-width:calc(100vw - 24px);pointer-events:none}
@@ -136,8 +137,8 @@ export default `
 .nt-ui .nt-faq h3{font-size:18px;line-height:1.1;margin-bottom:4px}
 .nt-faq summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:44px;border-radius:6px;font:700 16px/1.3 var(--body)}
 .nt-faq summary::-webkit-details-marker{display:none}
-.nt-faq summary::before{content:"";flex:none;width:8px;height:8px;margin-left:2px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 140ms var(--ease-out)}
-.nt-faq details[open] summary::before{transform:rotate(45deg)}
+.nt-faq summary::before{content:"";flex:none;width:8px;height:8px;margin-left:2px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 200ms var(--ease-in)}
+.nt-faq details[open] summary::before{transform:rotate(45deg);transition:transform 260ms var(--ease-out)}
 .nt-faq summary:focus-visible,.nt-faq a:focus-visible{outline:3px solid var(--ring);outline-offset:-1px;box-shadow:0 0 0 2px var(--ink)}
 .nt-faq details p{padding:0 0 10px 20px;font:400 16px/1.5 var(--body)}
 .nt-faq a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
@@ -183,9 +184,17 @@ export default `
 .nt-credits{margin-top:20px;padding-top:12px;border-top:2px dashed var(--paper-edge);font:400 12px/1.5 var(--body);color:var(--ink-soft)}
 .nt-credits summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 4px;border-radius:6px;font:700 13px/1.2 var(--body);color:var(--ink)}
 .nt-credits summary::-webkit-details-marker{display:none}
-.nt-credits summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 140ms var(--ease-out)}
-.nt-credits[open] summary::before{transform:rotate(45deg)}
+.nt-credits summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--ink);border-bottom:2px solid var(--ink);transform:rotate(-45deg);transition:transform 200ms var(--ease-in)}
+.nt-credits[open] summary::before{transform:rotate(45deg);transition:transform 260ms var(--ease-out)}
 .nt-credits:not([open]) .nt-credits-body{display:none}
+/* Раскрытие списков: высота едет от нуля до содержимого и обратно, текст проявляется.
+   Браузеры без interpolate-size и ::details-content просто открывают список сразу. */
+@supports (interpolate-size: allow-keywords){
+ .nt-ui{interpolate-size:allow-keywords}
+ .nt-faq details::details-content,.nt-credits::details-content{height:0;overflow:clip;opacity:0;transition:height 200ms var(--ease-in),opacity 200ms var(--ease-in),content-visibility 200ms allow-discrete}
+ .nt-credits .nt-credits-body{transition:display 200ms allow-discrete}
+ .nt-faq details[open]::details-content,.nt-credits[open]::details-content{height:auto;opacity:1;transition:height 260ms var(--ease-out),opacity 260ms var(--ease-out),content-visibility 260ms allow-discrete}
+}
 .nt-credits summary:focus-visible{outline:3px solid var(--ring);outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
 .nt-credits p{margin:6px 0 0}
 .nt-credits ul{margin:4px 0 0;padding:0 0 0 16px}
@@ -234,6 +243,7 @@ export default `
  .nt-screen,.nt-menu,.nt-panel .nt-card,.nt-rules,.nt-sheet,.nt-skip{transition-property:opacity!important;transition-duration:180ms!important;transform:none!important}
  .nt-die{animation:none!important}
  .nt-cbtn,.nt-lang{transition:none!important}
- .nt-credits summary::before{transition:none!important}
+ .nt-faq summary::before,.nt-credits summary::before{transition:none!important}
+ .nt-faq details::details-content,.nt-credits::details-content,.nt-credits .nt-credits-body{transition:none!important}
 }
 `;
