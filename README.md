@@ -1,8 +1,10 @@
 # Never Twice
 
+[▶ Watch the trailer](docs/never-twice-trailer.mp4) (45 seconds, with sound)
+
 My portfolio, except it's a board game. It runs in the browser and takes about five minutes.
 
-![The board on a table, with a cat watching from the far side](docs/board.jpg)
+![The box opens, the dice roll, the felt figure hops to Remotable and the camera dives in](docs/hero.webp)
 
 You open the box, roll the dice and move a small knitted figure around the board. Each island you land on opens into its own little world. Three of them are apps I built and use myself:
 
@@ -14,11 +16,15 @@ The other five are about my stack, late nights with bugs, Bishkek, chores nobody
 
 The name is a rule I try to live by: the second time I do a boring thing, I start writing code.
 
-![The Night island: the figure shines a flashlight at bugs on a laptop screen](docs/night.jpg)
+<table>
+<tr><td width="50%"><img src="docs/1-board.webp" alt="The felt board on a table, with the figure, the dice and the cat"></td><td width="50%"><img src="docs/2-remotable.webp" alt="Remotable: the figure works from a boat on a felt sea"></td></tr>
+<tr><td width="50%"><img src="docs/3-prepka.webp" alt="Prepka: the figure cooks next to a weekly menu"></td><td width="50%"><img src="docs/4-na-sluh.webp" alt="Na sluh: the figure listens to podcasts by a radio"></td></tr>
+<tr><td width="50%"><img src="docs/5-night.webp" alt="Night: a bug crawls across the laptop screen"></td><td width="50%"><img src="docs/6-cat.webp" alt="A hand pets the cat"></td></tr>
+</table>
 
 ## Status
 
-Still in progress. All eight islands are playable in English and Russian, on desktop and on a phone. There is no public link yet, and the only sound so far is the music. Next up are sound effects, then a proper site around the game.
+Still in progress. All eight islands are playable in English and Russian, on desktop and on a phone, with music and sound effects. There is no public link yet. I'm making the game load faster first, then it goes online.
 
 ## Running it
 
@@ -29,7 +35,7 @@ npm install
 node tools/game/build.mjs game
 ```
 
-Then open `mockups/never-twice.html` in a browser. It works straight from disk, so there is no server to start.
+Then open `mockups/never-twice.html` in a browser. It works straight from disk, so there is no server to start. For hosting, `node tools/game/site.mjs` builds a split version into `dist/` that loads each world only when you're likely to need it.
 
 ## What's inside
 
@@ -43,7 +49,9 @@ Plain JavaScript and [three.js](https://threejs.org), bundled with esbuild. The 
 
 The cat is a modified version of [3d modelling my cat: Fripouille](https://sketchfab.com/3d-models/0ab14bf98e754f8d90fe1bf1c84ca66c) by guillaume.bolis. The hands are a modified version of [First Person hands rigged](https://sketchfab.com/3d-models/first-person-hands-rigged-547a45535f0c4fe787948f7a7a6a88db) by davidfischer. Both are licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Furniture and textures come from [Poly Haven](https://polyhaven.com) (CC0). The music is by Kevin MacLeod, AurosonMusic, Lucien Kemper, Matthew C. Wright and Cael Forrest, also CC BY 4.0. Track names and links are in the credits inside the game.
+Furniture and textures come from [Poly Haven](https://polyhaven.com) (CC0). The music is by Kevin MacLeod, AurosonMusic, Lucien Kemper, Matthew C. Wright and Cael Forrest, also CC BY 4.0. Track names and links are in the credits inside the game. The trailer uses a shortened "Lobby Time" by Kevin MacLeod ([incompetech.com](https://incompetech.com)).
+
+Sounds from Freesound, trimmed, CC BY 4.0: [calm seawaves](https://freesound.org/people/Eelke/sounds/462592/) by Eelke, [gentle breeze 3](https://freesound.org/people/DC2014/sounds/231406/) by DC2014, [Heartbeat](https://freesound.org/people/nhaudio/sounds/185067/) by nhaudio, [Buzzing fly](https://freesound.org/people/SpinOpel/sounds/817718/) by SpinOpel, [Fast Ticking Slowing Down](https://freesound.org/people/PatrickLieberkind/sounds/212971/) by PatrickLieberkind, [Tapping Wood 3](https://freesound.org/people/F.M.Audio/sounds/617054/) by F.M.Audio, [Wooden Door Knock](https://freesound.org/people/djmawson/sounds/622229/) by djmawson, [Astrarium_Metal_OneShot_012](https://freesound.org/people/AstrariumRecords/sounds/884876/) by AstrariumRecords, [Plastic Tap](https://freesound.org/people/Cpfcfan10/sounds/846553/) by Cpfcfan10, [Swoosh Long](https://freesound.org/people/AleXZavesa/sounds/854088/) by AleXZavesa, [SqueakyDoor 15](https://freesound.org/people/Department64/sounds/661760/) by Department64, [Cloth Rubbing 1](https://freesound.org/people/CUDenverSound/sounds/486924/) by CUDenverSound, [Cushion pat](https://freesound.org/people/DJ%20Burnham/sounds/76778/) by DJ Burnham. The other recordings are CC0.
 
 ## Contact
 
