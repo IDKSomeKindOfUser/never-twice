@@ -7,6 +7,7 @@ import { makeCat } from './cat.js';
 import { makeHands } from './hands.js';
 import { makeBox } from './box.js';
 import { makeDice } from './dice.js';
+import { loadRapier } from './rapier.js';
 import { makeHero } from './hero.js';
 import { makeBoard } from './board.js';
 import { makePlay, makeSheet } from './play.js';
@@ -54,6 +55,7 @@ const lazy = typeof NT_SITE !== 'undefined' && NT_SITE && !new URLSearchParams(l
 const load = window.ntLoad ?? Object.assign(async () => {}, { done() {}, fail(e) { throw e; } });
 
 async function main() {
+if (lazy) loadRapier().catch(() => {}); // движок физики качается с самого начала сборки, а не после готовности
 await load(0.5, 'parts');
 const V = (x, y, z) => new THREE.Vector3(x, y, z), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let quiet = 0; // в спокойном режиме время мира идёт только после ввода: 2,5 с на нажатие, 0,6 с на прицеливание
@@ -62,7 +64,9 @@ const canvas = document.querySelector('canvas'), stage = makeStage(canvas), { sc
 let fit = () => stage.size(); addEventListener('resize', () => fit()); // телефон могут повернуть ещё во время загрузки
 const ui = makeUI({}), music = makeMusic({ base: location.pathname.includes('/parts/') ? '../music/' : 'music/' });
 ui.setGo(Object.entries(islands).map(([id, v]) => ({ id, label: `${t('Go to')} ${t(v.title)}` })));
-const [hands, dice, hero, board] = await Promise.all([makeHands({ stage, phone }), makeDice({ stage, phone }), makeHero({ stage, phone }), makeBoard({ stage, phone })]);
+const handsP = makeHands({ stage, phone }), diceP = makeDice({ stage, phone });
+const [hands, dice, hero, board] = await Promise.all([handsP, diceP, makeHero({ stage, phone }), makeBoard({ stage, phone })]);
+const diceReady = lazy ? diceP.then((d) => d.load()).catch(() => {}) : null; // физика и её первый тяжёлый шаг греются, пока собирается сцена, а не во время открытия коробки
 hero.lag = 0; // голова поворачивается плавно, без мелкой тряски от прыжков фигурки; миры собираются позже и этого не меняют
 await load(0.56);
 const box = await makeBox({ stage, phone }); await load(0.6, 'cat'); const play = await makePlay({ stage, phone, hands, dice, hero });
@@ -129,10 +133,10 @@ async function travel(target, values) {
   if (target !== play.cell) await run(() => play.moveTo(target));
   if (atlas.has(id) && !worlds[id]) { await until(atlas.need(id)); if (turn !== my) return; }
   if (worlds[id]) {
-    world = worlds[id]; at = 'inside'; panel = id; ui.setPokes(keyPokes(id)); music.scene(id); ui.setDiving(true); const inside = run(() => world.enter({ from: shot }));
+    world = worlds[id]; at = 'inside'; panel = id; ui.armProject(); ui.setPokes(keyPokes(id)); music.scene(id); ui.setDiving(true); const inside = run(() => world.enter({ from: shot }));
     await inside; if (turn !== my) return;
   } else if (id) { for (const n of things(id)) board.poke(n); ui.say(`${t('You landed on')} ${t(islands[id].title)}.`); }
-  else ui.say(t('An empty space. Roll again.'));
+  else ui.say(t('An empty space. Roll again.'), 2500);
   free4(); guess();
 }
 const roll = () => { const v = [die(), die()]; return travel((play.cell + v[0] + v[1]) % COUNT, v); };
@@ -228,6 +232,6 @@ if (!new URLSearchParams(location.search).has('debug')) { let last = performance
   if (!lazy) return; // подготовке миров остаётся то время кадра, которое не заняла игра
   const cost = performance.now() - from; frameCost += (cost - frameCost) * 0.1; if (gap > 4 && gap < 60) frameGap += (gap - frameGap) * 0.05; pace.budget = waiting ? 30 : clamp(frameGap - frameCost - 3, 4, 12);
 }); }
-document.body.classList.add('ready'); load.done(); if (lazy) dice.load().catch(() => {}).then(guess); // первый бросок возможен через несколько секунд
+document.body.classList.add('ready'); load.done(); if (lazy) (diceReady ?? dice.load().catch(() => {})).then(guess); // первый бросок возможен через несколько секунд
 }
 main().catch(load.fail);

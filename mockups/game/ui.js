@@ -19,7 +19,7 @@ const out = (url, text) => `<a href="${url}" target="_blank" rel="noopener noref
 const ISLAND_CARDS = {
   stack: {
     id: 'stack', name: 'Stack', lead: 'What I work with.',
-    text: 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, Docker. Touch a thing on the line.',
+    text: 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, PHP. Touch a thing on the line.',
   },
   night: {
     id: 'night', name: 'Up late since 2018',
@@ -28,7 +28,7 @@ const ISLAND_CARDS = {
   },
   bishkek: {
     id: 'bishkek', name: 'Bishkek',
-    text: "I'm Alisher, 23, a full-stack developer from Bishkek, Kyrgyzstan. The clock shows my time.",
+    text: "I'm Alisher, 23, a full-stack developer from Bishkek, Kyrgyzstan. The top clock shows my time, the bottom one yours.",
     links: [['telegram', 'Write to me on Telegram']],
   },
   chore: {
@@ -111,6 +111,7 @@ function normId(id) {
 
 const TEMPLATE = `
 <div class="nt-live" role="status" aria-live="polite" aria-atomic="true"></div>
+<div class="nt-toast" aria-hidden="true"></div>
 <section class="nt-screen nt-box is-on" data-screen="box" aria-label="Closed box">
   <div class="nt-dock"><button class="tok tok-red nt-open" type="button" data-act="start">Open the box</button></div>
 </section>
@@ -120,11 +121,19 @@ const TEMPLATE = `
     <div class="nt-row">
       <button class="tok tok-red nt-roll" type="button" data-act="roll">${ICONS.roll}<span>Roll the dice</span></button>
       <div class="nt-menu-wrap">
-        <button class="tok tok-paper nt-projects" type="button" data-act="projects" aria-haspopup="menu" aria-expanded="false" aria-controls="nt-menu">Projects</button>
-        <div class="nt-menu" id="nt-menu" role="menu" aria-label="Projects" inert>
+        <button class="tok tok-paper nt-projects" type="button" data-act="projects" aria-haspopup="menu" aria-expanded="false" aria-controls="nt-menu">Islands</button>
+        <div class="nt-menu" id="nt-menu" role="menu" aria-label="Islands" inert>
+          <div class="nt-menu-head" role="presentation">Projects</div>
           <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="prepka">Prepka</button>
           <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="remotable">Remotable</button>
           <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="na-sluh">Na sluh</button>
+          <div class="nt-menu-head" role="presentation">About me</div>
+          <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="stack">Stack</button>
+          <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="night">Night</button>
+          <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="bishkek">Bishkek</button>
+          <div class="nt-menu-head" role="presentation">Final</div>
+          <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="chore">Chore</button>
+          <button class="nt-mi" type="button" role="menuitem" tabindex="-1" data-go="finish">Finish: resume, contacts</button>
         </div>
       </div>
       <button class="tok tok-paper nt-rules-btn" type="button" data-act="rules">${ICONS.rules}<span>Rules</span></button>
@@ -190,7 +199,7 @@ const TEMPLATE = `
       </div>
       <section class="nt-win">
         <h2>How to win</h2>
-        <p>Reach Finish, close the box and write to Alisher.</p>
+        <p>Reach Finish and write to Alisher.</p>
       </section>
       ${CREDITS}
     </div>
@@ -229,7 +238,7 @@ export function makeUI({ mount = document.body } = {}) {
   mount.appendChild(corner);
 
   const $ = (s) => root.querySelector(s);
-  const liveEl = $('.nt-live'), barEl = $('.nt-bar'), diceEl = $('.nt-dice');
+  const liveEl = $('.nt-live'), toastEl = $('.nt-toast'), barEl = $('.nt-bar'), diceEl = $('.nt-dice');
   const openBtn = $('.nt-open'), rollBtn = $('.nt-roll'), projectsBtn = $('.nt-projects'), rulesBtn = $('.nt-rules-btn');
   const menuWrap = $('.nt-menu-wrap'), menuEl = $('.nt-menu'), menuItems = [...menuEl.querySelectorAll('.nt-mi')];
   const panelEl = $('.nt-panel'), cardEl = $('.nt-card'), nameEl = $('.nt-name'), leadEl = $('.nt-lead'), whatHead = $('.nt-what'), whatEl = $('.nt-what-text');
@@ -256,11 +265,93 @@ export function makeUI({ mount = document.body } = {}) {
   addEventListener('resize', placeSkip);
   placeSkip();
 
+  // Меню не вылезает за верх экрана и не заходит под угловые кнопки: лишнее прокручивается внутри.
+  function placeMenu() {
+    const r = menuEl.getBoundingClientRect(), c = corner.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    if (!r.width || !rr.height) return;
+    const side = r.right > c.left && r.left < c.right && c.height;
+    const topLimit = side ? Math.max(10, c.bottom - rr.top + 8) : 10;
+    const below = Math.max(0, rr.bottom - r.bottom);
+    menuEl.style.maxHeight = `${Math.max(96, Math.floor(rr.height - below - topLimit))}px`;
+  }
+  const barRO = typeof ResizeObserver === 'function' ? new ResizeObserver(placeMenu) : null;
+  if (barRO) barRO.observe(barEl);
+  const menuMO = new MutationObserver(placeMenu);
+  menuMO.observe(barEl, { attributes: true, subtree: true, attributeFilter: ['class'] });
+  addEventListener('resize', placeMenu);
+  placeMenu();
+
   const handlers = new Map();
   let screen = 'box', project = null, menuOpen = false, rulesOpen = false, busy = false;
   let panelOpener = null, rulesOpener = null, liveTimer = 0, lastSaid = '';
   let soundOn = false, fullOn = false, noteText = '';
   let goDefs = [], goBtns = [], pokeDefs = [], pokeBtns = [], pokeBuilt = false, keyPending = null;
+  let toastTimer = 0, toastClear = 0, panelPending = false;
+
+  // История для острова, меню и правил: Back сначала закрывает верхний слой, а с поля уводит со страницы.
+  const histOk = typeof history !== 'undefined' && typeof history.pushState === 'function' && typeof history.replaceState === 'function';
+  const histKey = '__ntUi';
+  let histSeq = 0, histEntries = [], histSuppress = 0;
+  if (histOk) {
+    try {
+      const st = history.state;
+      if (st && typeof st === 'object' && st[histKey]) history.replaceState({ ...st, [histKey]: 0, ntLayer: '' }, '');
+    } catch {}
+  }
+  function histPush(layer) {
+    if (!histOk) return;
+    const token = ++histSeq;
+    try {
+      const base = history.state && typeof history.state === 'object' ? history.state : {};
+      history.pushState({ ...base, [histKey]: token, ntLayer: layer }, '');
+    } catch { return; }
+    histEntries.push({ token, layer });
+  }
+  function histReplace(layer) {
+    const top = histEntries[histEntries.length - 1];
+    if (!histOk || !top) return;
+    top.layer = layer;
+    try {
+      const base = history.state && typeof history.state === 'object' ? history.state : {};
+      history.replaceState({ ...base, [histKey]: top.token, ntLayer: layer }, '');
+    } catch {}
+  }
+  function histConsume(layer) {
+    const top = histEntries[histEntries.length - 1];
+    if (!histOk || !top || top.layer !== layer) return;
+    histEntries.pop();
+    histSuppress++;
+    try { history.back(); } catch { histSuppress = Math.max(0, histSuppress - 1); }
+  }
+  function closeHistLayer(layer) {
+    if (layer === 'rules') { if (rulesOpen) closeRules({ fromHistory: true }); }
+    else if (layer === 'menu') { if (menuOpen) closeMenu({ focusBtn: true, fromHistory: true }); }
+    else if (layer === 'panel') {
+      if (screen === 'inside' || panelEl.classList.contains('is-on')) {
+        panelPending = false;
+        if (closeProject({ fromHistory: true })) emit('exit');
+      } else if (panelPending) {
+        panelPending = false;
+        emit('exit');
+      }
+    }
+  }
+  function onPopState(e) {
+    if (histSuppress > 0) { histSuppress--; return; }
+    if (!histEntries.length) return;
+    const st = e.state;
+    const token = st && typeof st === 'object' ? st[histKey] : 0;
+    let keep = 0;
+    if (token) {
+      const i = histEntries.findIndex((x) => x.token === token);
+      if (i < 0) return;
+      keep = i + 1;
+    }
+    const closing = histEntries.slice(keep).reverse();
+    histEntries = histEntries.slice(0, keep);
+    for (const ent of closing) closeHistLayer(ent.layer);
+  }
+  if (histOk) addEventListener('popstate', onPopState);
 
   function on(event, fn) {
     if (typeof fn !== 'function') throw new TypeError('on: нужна функция');
@@ -334,7 +425,22 @@ export function makeUI({ mount = document.body } = {}) {
     }
   }
 
-  function say(text) {
+  function hideToast() {
+    if (toastClear) { clearTimeout(toastClear); toastClear = 0; }
+    if (!toastEl.classList.contains('is-on')) return;
+    toastEl.classList.remove('is-on');
+    toastClear = setTimeout(() => { toastClear = 0; if (!toastEl.classList.contains('is-on')) toastEl.textContent = ''; }, 200);
+  }
+  function showToast(text, ms = 2500) {
+    if (!text) return;
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = 0; }
+    if (toastClear) { clearTimeout(toastClear); toastClear = 0; }
+    toastEl.textContent = text;
+    if (!toastEl.classList.contains('is-on')) toastEl.classList.add('is-on');
+    else { toastEl.classList.remove('is-on'); void toastEl.offsetWidth; toastEl.classList.add('is-on'); }
+    toastTimer = setTimeout(() => { toastTimer = 0; hideToast(); }, ms);
+  }
+  function say(text, showMs = 0) {
     const line = String(text ?? '');
     if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
     if (line === lastSaid) {
@@ -342,6 +448,7 @@ export function makeUI({ mount = document.body } = {}) {
       liveTimer = setTimeout(() => { liveEl.textContent = line; liveTimer = 0; }, 50);
     } else liveEl.textContent = line;
     lastSaid = line;
+    if (showMs > 0) showToast(line, showMs); else hideToast();
   }
 
   function roll(values) {
@@ -426,12 +533,22 @@ export function makeUI({ mount = document.body } = {}) {
     const key = normId(id);
     const p = PROJECTS[key] || ISLAND_CARDS[key];
     if (!p) return false;
-    if (rulesOpen) closeRules({ focusBack: false });
+    hideToast();
+    let histOverlay = false;
+    if (rulesOpen) {
+      const top = histEntries[histEntries.length - 1];
+      histOverlay = top?.layer === 'rules';
+      closeRules({ focusBack: false, keepHistory: histOverlay });
+    }
     const ae = document.activeElement;
     let opener = usable(ae) && root.contains(ae) ? ae : null;
     if (opener && menuEl.contains(opener)) opener = projectsBtn;
     panelOpener = opener || projectsBtn;
-    if (menuOpen) closeMenu();
+    if (menuOpen) {
+      const top = histEntries[histEntries.length - 1];
+      histOverlay = histOverlay || top?.layer === 'menu';
+      closeMenu({ keepHistory: top?.layer === 'menu' });
+    }
     project = p;
     const extra = !PROJECTS[key];
     cardEl.dataset.project = p.id;
@@ -458,10 +575,24 @@ export function makeUI({ mount = document.body } = {}) {
     linksEl.innerHTML = (p.links || []).map(([k, text]) => `<a class="tok nt-link" data-contact="${k}" href="${LINKS[k].url}"${k === 'email' ? '' : ' target="_blank" rel="noopener noreferrer"'}>${t(text || LINKS[k].label)}</a>`).join('');
     faqList.innerHTML = (p.faq || []).map(([q, a]) => `<details name="nt-faq"><summary>${t(q)}</summary><p>${typeof a === 'function' ? a() : t(a)}</p></details>`).join('');
     showScreen('inside');
+    panelPending = false;
+    const top = histEntries[histEntries.length - 1];
+    if (top?.layer === 'panel') { /* уже внутри */ }
+    else if (histOverlay || top?.layer === 'menu' || top?.layer === 'rules') histReplace('panel');
+    else histPush('panel');
     panelEl.classList.add('is-on'); sfx.play('R02', { gain: 0.6 });
     syncInert();
     nameEl.focus({ preventScroll: true });
     return true;
+  }
+  /** Вход в мир начался: Back с этого момента возвращает на поле, даже пока камера ещё летит. */
+  function armProject() {
+    if (screen === 'inside' || panelEl.classList.contains('is-on')) return;
+    panelPending = true;
+    const top = histEntries[histEntries.length - 1];
+    if (top?.layer === 'panel') return;
+    if (top?.layer === 'menu' || top?.layer === 'rules') histReplace('panel');
+    else histPush('panel');
   }
 
   // Строка под текстом карточки острова: выбранная вещь в Stack, счётчик в Night.
@@ -514,9 +645,11 @@ export function makeUI({ mount = document.body } = {}) {
   }
   paintFull();
 
-  function closeProject({ focusBack = true } = {}) {
+  function closeProject({ focusBack = true, fromHistory = false } = {}) {
     if (screen !== 'inside' && !panelEl.classList.contains('is-on')) return false;
     const opener = panelOpener;
+    panelPending = false;
+    if (!fromHistory) histConsume('panel');
     panelEl.classList.remove('is-on');
     showScreen('board');
     panelOpener = null;
@@ -529,22 +662,33 @@ export function makeUI({ mount = document.body } = {}) {
 
   function openRules() {
     if (rulesOpen) return false;
+    let fromMenu = false;
+    if (menuOpen) {
+      const top = histEntries[histEntries.length - 1];
+      fromMenu = top?.layer === 'menu';
+      closeMenu({ keepHistory: fromMenu });
+    }
     const ae = document.activeElement;
     rulesOpener = usable(ae) && root.contains(ae) && !panelEl.contains(ae) ? ae : rulesBtn;
     rulesOpen = true;
     rulesEl.classList.add('is-on'); sfx.play('R02', { gain: 0.8 });
     rulesEl.inert = false;
+    const top = histEntries[histEntries.length - 1];
+    if (top?.layer === 'rules') { /* уже верх */ }
+    else if (fromMenu || top?.layer === 'menu') histReplace('rules');
+    else histPush('rules');
     syncInert();
     rulesTitle.focus({ preventScroll: true });
     return true;
   }
 
-  function closeRules({ focusBack = true } = {}) {
+  function closeRules({ focusBack = true, fromHistory = false, keepHistory = false } = {}) {
     if (!rulesOpen) return false;
     const opener = rulesOpener;
     rulesOpen = false;
     rulesEl.classList.remove('is-on'); rulesEl.inert = true;
     rulesOpener = null;
+    if (!fromHistory && !keepHistory) histConsume('rules');
     syncInert();
     emit('rulesclose');
     if (focusBack) {
@@ -554,26 +698,35 @@ export function makeUI({ mount = document.body } = {}) {
     return true;
   }
 
+  function focusMenuItem(index) {
+    const n = menuItems.length;
+    if (!n) return;
+    const el = menuItems[((index % n) + n) % n];
+    el.focus({ preventScroll: true });
+    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
+  }
   function openMenu(index = 0) {
     if (rulesOpen) return;
-    if (menuOpen) { menuItems[(index + menuItems.length) % menuItems.length].focus({ preventScroll: true }); return; }
+    if (menuOpen) { focusMenuItem(index); return; }
     menuOpen = true;
     menuEl.classList.add('is-on'); sfx.play('R02', { gain: 0.6, rate: 1.1 });
     projectsBtn.setAttribute('aria-expanded', 'true');
+    placeMenu();
+    histPush('menu');
     syncInert();
-    const n = menuItems.length;
-    menuItems[((index % n) + n) % n].focus({ preventScroll: true });
+    focusMenuItem(index);
   }
-  function closeMenu({ focusBtn = false } = {}) {
+  function closeMenu({ focusBtn = false, fromHistory = false, keepHistory = false } = {}) {
     if (!menuOpen) return;
     menuOpen = false;
     menuEl.classList.remove('is-on');
     projectsBtn.setAttribute('aria-expanded', 'false');
+    if (!fromHistory && !keepHistory) histConsume('menu');
     syncInert();
     if (focusBtn) projectsBtn.focus({ preventScroll: true });
   }
   function chooseProject(id) {
-    closeMenu({ focusBtn: true });
+    closeMenu({ focusBtn: true, keepHistory: true });
     emit('go', id);
   }
   function handleExit() {
@@ -599,10 +752,10 @@ export function makeUI({ mount = document.body } = {}) {
   for (const item of menuItems) item.addEventListener('click', () => chooseProject(item.dataset.go));
   menuEl.addEventListener('keydown', (e) => {
     const n = menuItems.length, i = menuItems.indexOf(document.activeElement);
-    if (e.key === 'ArrowDown') { e.preventDefault(); menuItems[(i + 1 + n) % n].focus({ preventScroll: true }); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); menuItems[(i - 1 + n) % n].focus({ preventScroll: true }); }
-    else if (e.key === 'Home') { e.preventDefault(); menuItems[0].focus({ preventScroll: true }); }
-    else if (e.key === 'End') { e.preventDefault(); menuItems[n - 1].focus({ preventScroll: true }); }
+    if (e.key === 'ArrowDown') { e.preventDefault(); focusMenuItem(i < 0 ? 0 : i + 1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); focusMenuItem(i < 0 ? n - 1 : i - 1); }
+    else if (e.key === 'Home') { e.preventDefault(); focusMenuItem(0); }
+    else if (e.key === 'End') { e.preventDefault(); focusMenuItem(n - 1); }
     else if (e.key === 'Tab') {
       e.preventDefault(); closeMenu();
       (e.shiftKey ? projectsBtn : rulesBtn).focus({ preventScroll: true });
@@ -644,16 +797,22 @@ export function makeUI({ mount = document.body } = {}) {
     document.removeEventListener('pointerdown', onDocPointer);
     document.removeEventListener('keydown', onDocKey);
     document.removeEventListener('nt-music', onMusic);
+    if (histOk) removeEventListener('popstate', onPopState);
     if (fsOk) document.removeEventListener('fullscreenchange', onFullscreenChange);
     if (cornerRO) cornerRO.disconnect();
     cornerMO.disconnect();
+    if (barRO) barRO.disconnect();
+    menuMO.disconnect();
     removeEventListener('resize', placeSkip);
+    removeEventListener('resize', placeMenu);
     corner.remove();
     if (liveTimer) { clearTimeout(liveTimer); liveTimer = 0; }
+    if (toastTimer) { clearTimeout(toastTimer); toastTimer = 0; }
+    if (toastClear) { clearTimeout(toastClear); toastClear = 0; }
     handlers.clear();
     root.remove();
     if (ownStyle && !document.querySelector('.nt-ui')) styleEl.remove();
   }
 
-  return { root, on, setScreen, setBusy, setHolding, setDiving, say, roll, openProject, closeProject, openRules, closeRules, setNote, contact, setSound, setGo, setPokes, destroy };
+  return { root, on, setScreen, setBusy, setHolding, setDiving, say, roll, openProject, armProject, closeProject, openRules, closeRules, setNote, contact, setSound, setGo, setPokes, destroy };
 }

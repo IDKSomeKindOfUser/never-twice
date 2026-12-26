@@ -16,19 +16,21 @@ import { ruFelt } from './ru-title.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), PI = Math.PI, FELT_Y = 0.2;
 const TAN15 = Math.tan(THREE.MathUtils.degToRad(15));
-const ITEM_NAMES = ['React', 'TypeScript', 'Next.js', 'PostgreSQL', 'Docker', 'Supabase', 'Python', 'Node.js'];
+const ITEM_NAMES = ['React', 'TypeScript', 'Next.js', 'PostgreSQL', 'PHP', 'Supabase', 'Python', 'Node.js'];
+const GARMENT_ALIAS = { PHP: 'Docker' }; // у PHP та же вещь, что была у Docker: носки
 const INITIAL = new Set([0, 1, 2, 3]);
 const WEIGHT = 0.035, SAG0 = 0.263, ACT_START = 1.2, HOP = 0.34, HOP_LEN = 1.45, RAISE = 0.32, FLY = 0.42;
 const WHOOSH = 0.52; // громкая середина «вжуха» приходится на стык
 
 const red = felt('#db462f'), blue = felt('#245998'), amber = felt('#ffba33');
 const navy = felt('#22375c'), mint = felt('#5ad4a0'), cream = felt('#fff5d8');
-const colors = { React: red, TypeScript: blue, 'Next.js': navy, Docker: amber, PostgreSQL: felt('#377ca8'), Supabase: mint, Python: amber, 'Node.js': red };
+const colors = { React: red, TypeScript: blue, 'Next.js': navy, PHP: amber, PostgreSQL: felt('#377ca8'), Supabase: mint, Python: amber, 'Node.js': red };
 const ropeMat = mat('#dec395'), threadGreen = mat('#177456');
 brass.metalness = 1; brass.roughness = 0.35;
 const WHITE = new THREE.Color(1, 1, 1), pegMat = oak.clone(); pegMat.color.set(0xffffff); pegMat.vertexColors = true;
 blue.side = amber.side = red.side = THREE.DoubleSide;
-const GARMENT_WIDTHS = { React: 1.802, TypeScript: 2.328, 'Next.js': 1.859, PostgreSQL: 2.2, Docker: 1.442, Supabase: 1.948, Python: 1.742, 'Node.js': 1.738 };
+const GARMENT_WIDTHS = { React: 1.802, TypeScript: 2.328, 'Next.js': 1.859, PostgreSQL: 2.2, PHP: 1.442, Supabase: 1.948, Python: 1.742, 'Node.js': 1.738 };
+const HAT_LIFT = 0.24, HAT_PEG_X = 0.36, SOCK_INK = '#172946';
 
 /* ---------- путь камеры ---------- */
 class Path {
@@ -352,14 +354,14 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
   const LAY = WIDE ? {
     word: [5.49, 7.097, 7.79], hero: [8.32, 1.596, 1.273], drum: [4.66, 2.2],
     lines: [
-      { left: 0.43, right: 11.106, height: 6.409, items: [['React', 1.492, 1.802], ['TypeScript', 3.697, 2.328], ['Next.js', 5.938, 1.859], ['PostgreSQL', 8.186, 2.412], ['Docker', 10.13, 1.442]] },
+      { left: 0.43, right: 11.106, height: 6.409, items: [['React', 1.492, 1.802], ['TypeScript', 3.697, 2.328], ['Next.js', 5.938, 1.859], ['PostgreSQL', 8.186, 2.412], ['PHP', 10.13, 1.442]] },
       { left: 5.132, right: 11.106, height: 3.897, items: [['Supabase', 6.258, 1.948], ['Python', 8.234, 1.742], ['Node.js', 10.078, 1.738]] },
     ],
   } : {
     word: [4, 11.31, 7.3], hero: [5.368, 1.596, 1.154], drum: [3.66, 2.02],
     lines: [
       { left: 0.34, right: 7.66, height: 10.016, items: [['React', 1.479, 2.04], ['TypeScript', 3.971, 2.634], ['Next.js', 6.46, 2.046]] },
-      { left: 0.34, right: 7.66, height: 7.283, items: [['PostgreSQL', 1.966, 2.84], ['Docker', 4.548, 1.97], ['Supabase', 6.573, 1.84]] },
+      { left: 0.34, right: 7.66, height: 7.283, items: [['PostgreSQL', 1.966, 2.84], ['PHP', 4.548, 1.97], ['Supabase', 6.573, 1.84]] },
       { left: 3.88, right: 7.66, height: 4.489, items: [['Python', 4.925, 1.63], ['Node.js', 6.743, 1.562]] },
     ],
   };
@@ -452,13 +454,13 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
     const anchor = it.anchor; anchor.position.set(x, 0, 0.23); main.add(anchor);
     const uni = { uT: { value: 0 }, uLump: { value: it.isInitial ? 0 : 1 }, uLag: { value: 0 }, uPull: { value: 0 }, uWind: { value: 1 }, uPhase: { value: 0.7 + it.idx * 1.37 } };
     it.uni = uni; anchor.userData.uni = uni;
-    await garment(anchor, name, colors[name], 0, 0, w, 0);
+    await garment(anchor, GARMENT_ALIAS[name] ?? name, colors[name], 0, 0, w, 0);
     const g = anchor.children[anchor.children.length - 1]; g.position.z = 0; it.g = g;
     await breath();
     anchor.updateWorldMatrix(true, true);
     const invG = new THREE.Matrix4().copy(g.matrixWorld).invert(), clips = g.children.filter(isPegClip);
-    if (clips.length === 1) { // у шапки одна прищепка в макете; для пары раздвигаем их симметрично
-      const c0 = clips[0], c1 = c0.clone(true); c1.position.x = c0.position.x + 0.72; c0.position.x -= 0.36; g.add(c1); clips.push(c1);
+    if (clips.length === 1) { // у шапки одна прищепка в макете; ставим пару симметрично по краям купола
+      const c0 = clips[0], c1 = c0.clone(true); c1.position.x = HAT_PEG_X; c1.rotation.z = HAT_PEG_X * 0.12; c0.position.x = -HAT_PEG_X; c0.rotation.z = -HAT_PEG_X * 0.12; g.add(c1); clips.push(c1);
     }
     const clothParts = [], metalParts = [], oakParts = [], builtClips = [], pegLocal = [];
     for (const clip of clips) {
@@ -480,17 +482,45 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
       }
     }
     it.px = pegLocal.length ? [pegLocal[0][0], pegLocal[1]?.[0] ?? pegLocal[0][0]] : [0, 0];
-    const labelMeshes = new Set();
-    g.traverse((c) => { if (c.isGroup && c.children.length >= 3 && c.children.every((x) => x.isMesh && !x.isInstancedMesh && x.material === c.children[0].material)) c.traverse((x) => { if (x.isMesh) labelMeshes.add(x); }); });
+    const labelMeshes = new Set(), labelGroups = [];
+    g.traverse((c) => { if (c.isGroup && c.children.length >= 3 && c.children.every((x) => x.isMesh && !x.isInstancedMesh && x.material === c.children[0].material)) { labelGroups.push(c); c.traverse((x) => { if (x.isMesh) labelMeshes.add(x); }); } });
+    if (name === 'PHP') { // на носке вышито старое имя: убираем его и вышиваем PHP по той же поверхности ткани
+      const old = labelGroups.find((c) => c.position.y < -0.5); if (old) old.removeFromParent();
+    }
     g.traverse((o) => {
       if (!o.isMesh) return; const matm = o.material;
       if (matm === oak) oakParts.push(...meshGeometryIn(o, invG, null, 0.14));
       else if (matm === brass) metalParts.push(...meshGeometryIn(o, invG, brass.color, 0.14));
       else clothParts.push(...meshGeometryIn(o, invG, matm.color, labelMeshes.has(o) ? 0.72 : null)); // у букв оставляем лицевую сторону; ткань не режем — складки наклоняют нормаль вбок
     });
+    if (name === 'PHP') {
+      const cells = new Map();
+      for (const geo of clothParts) {
+        const p = geo.attributes.position, c = geo.attributes.color; if (!c) continue;
+        for (let i = 0; i < p.count; i++) {
+          const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (x < -0.45 || x > 0.6 || y < -1.05 || y > -0.5 || z < -0.02) continue;
+          if (c.getX(i) < 0.9 || c.getY(i) < 0.35 || c.getZ(i) > 0.15) continue; // только переднее полотно носка, без изнанки и заднего носка
+          const key = Math.round(x / 0.01) + ',' + Math.round(y / 0.01), prev = cells.get(key);
+          if (!prev || z > prev[2]) cells.set(key, [x, y, z]);
+        }
+      }
+      const samples = [...cells.values()], ink = new THREE.Color(SOCK_INK), word = feltWord(g, 'PHP', felt(SOCK_INK), 0.07, -0.79, 0, 0.8, 0.4);
+      word.traverse((o) => {
+        if (!o.isMesh) return; const p = o.geometry.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const tx = 0.07 + p.getX(i), ty = -0.79 + p.getY(i); let sum = 0, wz = 0;
+          for (const s of samples) { const w = 1 / (((s[0] - tx) ** 2 + (s[1] - ty) ** 2) ** 2 + 1e-8); sum += w; wz += w * s[2]; }
+          p.setZ(i, p.getZ(i) + wz / sum + 0.006);
+        }
+        p.needsUpdate = true;
+      });
+      g.updateWorldMatrix(true, true);
+      word.traverse((o) => { if (o.isMesh) clothParts.push(...meshGeometryIn(o, invG, ink, 0.72)); });
+    }
     for (const clip of builtClips) g.add(clip);
     for (const c of [...g.children]) if (!builtClips.includes(c)) g.remove(c); // оставляем только слитые куски и прищепки
     const cloth = new THREE.Mesh(mergeList(clothParts), bendMaterial(colors[name], uni, false));
+    if (name === 'Node.js') cloth.geometry.translate(0, HAT_LIFT, 0); // купол шапки поднимаем к прищепкам: верх ткани входит в их зажим
     cloth.castShadow = cloth.receiveShadow = true; g.add(cloth); it.cloth = cloth;
     if (metalParts.length) { const mm = new THREE.Mesh(mergeList(metalParts), bendMaterial(brass, uni, true)); mm.castShadow = false; mm.receiveShadow = true; g.add(mm); it.metal = mm; }
     if (oakParts.length) { const om = new THREE.Mesh(mergeList(oakParts), oak); om.castShadow = false; om.receiveShadow = true; g.add(om); }

@@ -5,7 +5,7 @@ try { picked ??= localStorage.getItem('nt-lang'); } catch {}
 export const lang = picked === 'ru' ? 'ru' : 'en';
 const RU = {
   // коробка и поле
-  'Open the box': 'Открыть коробку', 'Closed box': 'Закрытая коробка', Board: 'Поле', 'Roll the dice': 'Бросить кубики', Projects: 'Проекты', Rules: 'Правила', Skip: 'Пропустить', 'Put it back': 'Положить обратно', 'Go to': 'Перейти:',
+  'Open the box': 'Открыть коробку', 'Closed box': 'Закрытая коробка', Board: 'Поле', 'Roll the dice': 'Бросить кубики', Islands: 'Острова', Projects: 'Проекты', 'About me': 'Обо мне', Final: 'Финальные', 'Finish: resume, contacts': 'Финиш: резюме, контакты', Rules: 'Правила', Skip: 'Пропустить', 'Put it back': 'Положить обратно', 'Go to': 'Перейти:',
   'An empty space. Roll again.': 'Пустая клетка. Бросайте ещё раз.', 'One moment, still sewing.': 'Секунду, ещё пришиваем.', 'The rules sheet is in your hands. Press Escape to put it back.': 'Лист правил у вас в руках. Чтобы положить его обратно, нажмите Escape.',
   'You landed on': 'Вы на острове', Rolled: 'Выпало', and: 'и', 'Turn sound on': 'Включить звук', 'Turn sound off': 'Выключить звук', 'Enter full screen': 'Во весь экран', 'Exit full screen': 'Выйти из полного экрана',
   // названия островов
@@ -16,10 +16,10 @@ const RU = {
   'Find a remote job.': 'Поиск удалённой работы.', 'Tech jobs from ten sources in one list, checked against your stack.': 'Вакансии в IT из десяти источников в одном списке, с проверкой под ваш стек.', 'Open Remotable': 'Открыть Remotable',
   'Pick a podcast.': 'Подбор подкастов.', 'Four questions, three things to listen to while your hands are busy. In Russian.': 'Четыре вопроса, и вот три выпуска, которые можно слушать, пока заняты руки.', 'Open Na sluh': 'Открыть Na sluh',
   // острова без проектов
-  'What I work with.': 'С чем я работаю.', 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, Docker. Touch a thing on the line.': 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, Docker. Потрогайте вещи на верёвке.',
+  'What I work with.': 'С чем я работаю.', 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, PHP. Touch a thing on the line.': 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, PHP. Потрогайте вещи на верёвке.',
   'Up late since 2018': 'Не сплю с 2018 года', 'In 2018 I saw how real programmers work, and I wanted to do that too. So I started staying up at night, chasing bugs in my first projects.': 'В 2018 году мне довелось увидеть, как работают настоящие программисты, и захотелось так же. С тех пор сижу по ночам и ловлю баги, начиная с самых первых проектов.', 'There are three on this screen. Grab the flashlight.': 'Здесь их три. Берите фонарик.',
   'of 3 bugs caught.': 'из 3 багов поймано.', 'All three caught. Good night.': 'Все три пойманы. Спокойной ночи.',
-  "I'm Alisher, 23, a full-stack developer from Bishkek, Kyrgyzstan. The clock shows my time.": 'Я Алишер, мне 23, я фулстек-разработчик из Бишкека. Часы показывают моё время.', 'Write to me on Telegram': 'Написать мне в Telegram',
+  "I'm Alisher, 23, a full-stack developer from Bishkek, Kyrgyzstan. The top clock shows my time, the bottom one yours.": 'Я Алишер, мне 23, я фулстек-разработчик из Бишкека. Верхние часы показывают моё время, нижние — ваше.', 'Write to me on Telegram': 'Написать мне в Telegram',
   'Apps nobody has built yet.': 'Приложения, которых пока нет.', 'Every thing on these shelves is an idea. Touch one.': 'Каждая вещь на этих полках — идея. Потрогайте любую.', 'Send me your chore': 'Рассказать о своей рутине',
   'You made it. The box can stay open for a while.': 'Вы дошли. Коробку можно пока не закрывать.', "I'm Alisher, 23, a full-stack developer from Bishkek. When a chore annoys me twice, I build an app for it. Three of those apps are on this board, and I use them myself.": 'Я Алишер, мне 23, я фулстек-разработчик из Бишкека. Если рутина надоела мне дважды, я пишу для неё приложение. Три таких приложения стоят на этом поле, и я ими пользуюсь.',
   Email: 'Почта', 'Résumé': 'Резюме', copied: 'адрес скопирован',
@@ -40,7 +40,7 @@ const RU = {
   'Lift the waves': 'Приподнять волны', 'Open a door': 'Открыть дверь', 'Rock the boat': 'Покачать лодку', 'Tap the laptop': 'Нажать на ноутбук',
   'Press a radio button': 'Нажать кнопку радио', 'Nudge a peg': 'Тронуть колышек', 'Adjust the headphones': 'Поправить наушники', 'Touch the scarf': 'Тронуть шарф', 'Roll the yarn ball': 'Толкнуть клубок',
   'Tug a thing on the line': 'Дёрнуть вещь на верёвке', 'Spin the washer': 'Крутнуть барабан',
-  'Catch a bug': 'Поймать бага', 'Tap the jar': 'Стукнуть по банке', 'Switch the lamp': 'Качнуть лампу', 'Wake the hero': 'Разбудить героя',
+  'Catch a bug': 'Поймать баг', 'Tap the jar': 'Стукнуть по банке', 'Switch the lamp': 'Качнуть лампу', 'Wake the hero': 'Разбудить героя',
   'Rock the clock': 'Качнуть часы', 'Open the yurt': 'Открыть юрту', 'Nudge a mountain': 'Толкнуть гору', 'Touch the cloud': 'Тронуть облако',
   'Shake the bag': 'Тряхнуть сумку', 'Blink the router': 'Мигнуть роутеру', 'Swing the sock': 'Качнуть носок', 'Step on the bin': 'Нажать на педаль', 'Nudge the gift': 'Толкнуть подарок', 'Touch the plant': 'Тронуть растение', 'Pour from the can': 'Плеснуть из лейки',
   'Open Telegram': 'Открыть Telegram', 'Open GitHub': 'Открыть GitHub', 'Open the résumé': 'Открыть резюме', 'Send an email': 'Написать письмо', 'Tap the mailbox': 'Стукнуть по ящику', 'Raise the flag': 'Поднять флажок',
@@ -50,7 +50,7 @@ const RU = {
   '2. Land': '2. Заходите', 'Stop on an island and look inside. Three of them are finished projects:': 'Остановитесь на острове и загляните внутрь. Три из них — готовые проекты:',
   '3. Mind the cat': '3. Осторожно, кот', 'The cat may lie down on any field. Do not argue. Pet the cat, and it will leave when it is ready.': 'Кот может лечь на любую клетку. Не спорьте. Погладьте его, и он уйдёт, когда сам решит.',
   'In the box': 'В коробке', '1 board, 28 spaces': '1 поле, 28 клеток', '8 islands': '8 островов', '2 wooden dice': '2 деревянных кубика', '1 figure with button eyes': '1 фигурка с глазами-пуговицами', '1 deck of Chore cards': '1 колода карточек «Рутина»', '1 spool of red thread': '1 катушка красных ниток', '1 cat (not included, came by itself)': '1 кот (в набор не входит, пришёл сам)',
-  'How to win': 'Как выиграть', 'Reach Finish, close the box and write to Alisher.': 'Дойдите до финиша, закройте коробку и напишите Алишеру.',
+  'How to win': 'Как выиграть', 'Reach Finish and write to Alisher.': 'Дойдите до финиша и напишите Алишеру.',
   Credits: 'Авторы', 'Cat model:': 'Модель кота:', 'by guillaume.bolis,': ', guillaume.bolis,', ', modified.': ', с изменениями.', 'Hands:': 'Руки:', 'by davidfischer,': ', davidfischer,', 'Textures from': 'Текстуры:', 'Music,': 'Музыка,', 'Sounds from Freesound,': 'Звуки с Freesound,', ', trimmed:': ', обрезаны:',
 };
 export const missing = new Set();

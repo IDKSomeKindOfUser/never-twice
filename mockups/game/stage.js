@@ -27,16 +27,29 @@ export function makeStage(canvas, { phone = matchMedia('(max-width: 760px), (poi
   const fill = new THREE.DirectionalLight('#fff0dd', 1.5); fill.position.set(40, 40, 50);
   scene.add(lamp, lamp.target, moon, fill);
   const load = (url, srgb) => { const t = new THREE.TextureLoader().load(url); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2.2, 1.3 * (DESK.d + FRONT) / DESK.d); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
-  const table = new THREE.Mesh(new THREE.BoxGeometry(DESK.w, 3, DESK.d + FRONT), new THREE.MeshStandardMaterial({ map: load(woodCol, true), roughnessMap: load(woodRough), normalMap: load(woodNor), normalScale: new THREE.Vector2(0.2, 0.2), color: '#a87b58', roughness: 0.9 }));
+  const tableMaps = [load(woodCol, true), load(woodRough), load(woodNor)];
+  const table = new THREE.Mesh(new THREE.BoxGeometry(DESK.w, 3, DESK.d + FRONT), new THREE.MeshStandardMaterial({ map: tableMaps[0], roughnessMap: tableMaps[1], normalMap: tableMaps[2], normalScale: new THREE.Vector2(0.2, 0.2), color: '#a87b58', roughness: 0.9 }));
   table.position.set(0, TOP - 1.5, FRONT / 2); table.receiveShadow = true; scene.add(table);
   // комната: кадр из Blender, снят камерой (0,26,40) -> (0,14,-150), угол 44, пропорции 2.4
   const tex = new THREE.TextureLoader().load(room); tex.colorSpace = THREE.SRGBColorSpace;
   const from = new THREE.Vector3(0, 26, 40), dir = new THREE.Vector3(0, 14, -150).sub(from), dist = dir.length(), h = 2 * dist * Math.tan(THREE.MathUtils.degToRad(22));
   const back = new THREE.Mesh(new THREE.PlaneGeometry(h * 2.4, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); back.position.set(0, 14, -150); back.lookAt(from); scene.add(back);
+  let tableW = DESK.w, backScale = 1;
+  /** На широком экране стол и задник растут вслед за кадром: до 2:1 и 2.4:1 остаются прежними. */
+  const fitWide = (aspect) => {
+    const w = DESK.w * Math.max(1, aspect / 2);
+    if (w !== tableW) {
+      tableW = w; table.geometry.dispose(); table.geometry = new THREE.BoxGeometry(tableW, 3, DESK.d + FRONT);
+      const k = tableW / DESK.w;
+      for (const t of tableMaps) { t.repeat.x = 2.2 * k; t.offset.x = 1.1 * (1 - k); }
+    }
+    const s = Math.max(1, aspect / 2.4);
+    if (s !== backScale) { backScale = s; back.geometry.dispose(); back.geometry = new THREE.PlaneGeometry(h * 2.4 * s, h * s); }
+  };
   const look = (at, to, fov) => { camera.position.set(...at); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...to); };
   /** На узком экране камера отъезжает так, чтобы по ширине влезло то же самое (не больше чем в 2.1 раза). */
   const view = (name, zoomOut = true) => { const [at, to, fov] = VIEWS[name], t = new THREE.Vector3(...to), k = zoomOut ? Math.min(2.1, Math.max(1, 1.35 / camera.aspect)) : 1; return { at: new THREE.Vector3(...at).sub(t).multiplyScalar(k).add(t).toArray(), to, fov }; };
-  const size = (w = innerWidth, hh = innerHeight) => { renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75)); renderer.setSize(w, hh, false); camera.aspect = w / hh; camera.updateProjectionMatrix(); };
+  const size = (w = innerWidth, hh = innerHeight) => { renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75)); renderer.setSize(w, hh, false); camera.aspect = w / hh; camera.updateProjectionMatrix(); fitWide(camera.aspect); };
   size();
   return { THREE, renderer, scene, camera, lamp, moon, fill, table, back, phone, look, view, size, render: () => renderer.render(scene, camera) };
 }

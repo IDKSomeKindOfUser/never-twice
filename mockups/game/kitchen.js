@@ -104,14 +104,22 @@ async function bake(scope, stop = []) {
   const wrap = (text, em, maxW) => { ctx.font = fontAt(em); const out = []; let line = ''; for (const w of text.split(' ')) { const t = line ? line + ' ' + w : w; if (line && ctx.measureText(t).width > maxW) { out.push(line); line = w; } else line = t; } if (line) out.push(line); return out; };
   let tagText = '', tagWanted = '', tagFlipping = false;
   const drawTag = (text) => {
-    const maxW = CW * (phone ? 0.86 : 0.95), room = CH * (phone ? 0.8 : 0.98), gap = phone ? 1.02 : 1.12; let em = phone ? 98 : 66, lines = wrap(tr(text), em, maxW);
+    const maxW = CW * (phone ? 0.96 : 0.95), room = CH * (phone ? 0.84 : 0.98), gap = phone ? 0.98 : 1.12; let em = phone ? 98 : 66, lines = wrap(tr(text), em, maxW);
     while (lines.length * em * gap > room && em > 40) { em -= 2; lines = wrap(tr(text), em, maxW); } // длинный русский текст мельче, но целиком на бирке
-    const lh = em * gap, block = lines.length * lh, top = (CH - block) / 2 + em * 0.86 + (phone ? 14 : 0);
+    const lh = em * gap, block = lines.length * lh, top = phone ? (CH - ((lines.length - 1) * lh + em)) / 2 + em * 0.76 + 24 : (CH - block) / 2 + em * 0.86;
     ctx.clearRect(0, 0, CW, CH); ctx.font = fontAt(em); ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#2b1830';
     lines.forEach((l, i) => ctx.fillText(l, CW / 2, top + i * lh, maxW)); tagTex.needsUpdate = true;
   };
-  // На телефоне бирка крупнее, чтобы строка была не ниже 14 px на экране.
-  const phoneTagScale = () => { let worst = 0; for (const s of new Set(Object.values(TEXT))) { const ls = wrap(tr(s), 98, CW * 0.86); worst = Math.max(worst, ls.length * 98 * 1.02); } return Math.min(1.62, 1.42 * Math.max(1, worst / (CH * 0.98))); };
+  // На телефоне бирка стоит в свободной полосе пола под полками, не закрывая вещи; текст остаётся не ниже 14 px.
+  function placePhoneTag(rig) {
+    const a = stage.camera.aspect, v = view(a), W = innerWidth, H = innerHeight, tan = Math.tan(v.fov * PI / 360);
+    const from = V(...v.at), to = V(...v.to), dir = to.clone().sub(from).normalize(), right = dir.clone().cross(V(0, 1, 0)).normalize(), up = right.clone().cross(dir).normalize();
+    const cy = H * 0.62, ny = 1 - 2 * cy / H, yc = 1.15, t = (yc - from.y) / (dir.y + up.y * tan * ny);
+    const p = from.clone().addScaledVector(dir, t).addScaledVector(up, tan * ny * t), depth = t;
+    const hpx = clamp(0.09 * H, 76, 86), s = hpx * 2 * depth * tan / (1.24 * H * Math.max(0.5, -dir.z));
+    rig.tagRoot.scale.setScalar(s);
+    rig.tagRoot.position.set(p.x - SX + 0.238, p.y - SY + 0.678 * s, p.z - 0.356 - 0.05 * s);
+  }
 
   // Толчок пружины с потолком размаха: частые нажатия копят энергию, но не раскачивают без предела.
   function push(s, dv, lim) {
@@ -327,7 +335,11 @@ async function bake(scope, stop = []) {
     layout(d) {
       if (!screenHidden) { for (const c of stageG.parent.children) if (!built.has(c) && c !== hero.root && c.isGroup) c.visible = false; screenHidden = true; }
       if (titlePatch) { if (d) { titlePatch.position.set(5.3, 7.13, -3.62); titlePatch.scale.setScalar(1); } else { titlePatch.position.set(5.415, 7.95, -2.4); titlePatch.scale.setScalar(1.18); } }
-      if (rig) { const s = d ? 1 : phoneTagScale() * 0.86; rig.tagRoot.scale.setScalar(s); rig.tagRoot.position.set(d ? 0 : -0.36, d ? 1.473 : 1.356 * s - 0.53, d ? 0.975 : 7.2); if (tagText) drawTag(tagText); }
+      if (rig) {
+        if (d) { rig.tagRoot.scale.setScalar(1); rig.tagRoot.position.set(0, 1.473, 0.975); }
+        else placePhoneTag(rig);
+        if (tagText) drawTag(tagText);
+      }
     },
 
     // Герой вернулся на поле или вошёл в мир. Вход меняет сцену под пеленой.

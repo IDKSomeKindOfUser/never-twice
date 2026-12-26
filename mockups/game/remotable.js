@@ -659,13 +659,21 @@ export async function makeRemotable({ stage, phone = stage.phone, hero }) {
     if (kind === 'letter' || kind === 'word') { sfx.play('R07', { gain: 0.8, rate: n < 0 ? 0.9 : 1.1 }); letters.forEach((l, i) => { const near = n < 0 ? 1 : Math.exp(-Math.abs(i - n) * 1.1); l.userData.hop.kick(3.2 * near); l.userData.tilt.kick((i % 2 ? 1 : -1) * 1.3 * near); }); return true; }
     return false;
   };
-  const ray = new THREE.Raycaster(), ball = new THREE.Sphere(), box = new THREE.Box3(), hitP = V();
+  const ray = new THREE.Raycaster(), hitP = V(), pickMeshes = [], pickNames = new Map();
+  // Точный выбор по видимым сеткам: ближайшее пересечение луча с геометрией, а не с её габаритом.
+  const pickAdd = (o, name) => o.traverse((m) => { if (m.isMesh && m.geometry && !pickNames.has(m)) { pickNames.set(m, name); pickMeshes.push(m); } });
+  pickAdd(hero.root, 'hero'); pickAdd(boat.lid, 'laptop'); pickAdd(boat.root, 'boat'); pickAdd(screen.tilt, 'screen');
+  rows.forEach((r, i) => pickAdd(r.group, 'wave' + i)); letters.forEach((l, i) => pickAdd(l, 'letter' + i));
+  doors.forEach((d) => pickAdd(d.unit, 'door' + d.n));
+  const isLaptopBase = (p) => { const q = boat.root.worldToLocal(hitP.copy(p)); const dx = q.x - LAPTOP_POS.x, dz = q.z - LAPTOP_POS.z, c = Math.cos(LAPTOP_YAW), s = Math.sin(LAPTOP_YAW); return Math.abs(dx * c - dz * s) <= 0.5 && Math.abs(dx * s + dz * c) <= 0.34 && q.y >= 1.24 && q.y <= 1.43; };
   const pick = (x, y) => {
-    if (!api.active) return null; stage.camera.updateMatrixWorld(); ray.setFromCamera({ x, y }, stage.camera); let best = null, near = 1e9; const test = (name, c, r) => { ball.set(c, r); if (ray.ray.intersectSphere(ball, hitP)) { const d = hitP.distanceTo(ray.ray.origin); if (d < near) { near = d; best = name; } } }, boxed = (name, o) => { box.setFromObject(o); if (ray.ray.intersectBox(box, hitP)) { const d = hitP.distanceTo(ray.ray.origin); if (d < near) { near = d; best = name; } } };
-    rows.forEach((r, i) => boxed('wave' + i, r.group)); doors.forEach((d) => { boxed('door' + d.n, d.unit); }); boxed('boat', boat.root); test('hero', hero.head.localToWorld(t1.set(0, 0.7, 0)), 0.98); boxed('screen', screen.tilt); letters.forEach((l, i) => boxed('letter' + i, l));
-    // Ноутбук ближе лодки: отдельная сфера у крышки.
-    const lp = boat.root.localToWorld(t1.copy(LAPTOP_POS).setY(LAPTOP_POS.y + 0.28)); test('laptop', lp, 0.52);
-    return best;
+    if (!api.active) return null; stage.camera.updateMatrixWorld(); root.updateMatrixWorld(true); ray.setFromCamera({ x, y }, stage.camera);
+    for (const h of ray.intersectObjects(pickMeshes, false)) {
+      const o = h.object; let vis = true; for (let q = o; q; q = q.parent) if (!q.visible) { vis = false; break; }
+      if (!vis) continue;
+      const name = pickNames.get(o); return name === 'boat' && isLaptopBase(h.point) ? 'laptop' : name;
+    }
+    return null;
   };
 
   const view = { at: [0, 0, 0], to: [0, 0, 0], fov: 38 }, tmp = still(cam.p), pack = (p) => { for (let i = 0; i < 3; i++) { view.at[i] = p[i]; view.to[i] = p[i + 3]; } view.fov = p[6]; return view; };

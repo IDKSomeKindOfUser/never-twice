@@ -1,6 +1,6 @@
 <style>
 @font-face{font-family:"DelaLoad";src:url("__FONT__") format("woff2");font-display:block}
-#load{--felt:#4f8a4a;position:fixed;inset:0;z-index:100;display:grid;place-content:center;justify-items:center;gap:clamp(20px,4vh,40px);background:radial-gradient(120% 90% at 50% 42%,#5f9d57,#4a8446 62%,#3a6c38);color:#fff6e0;font:700 17px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;transition:transform .7s cubic-bezier(.6,0,.75,.25)}
+#load{--felt:#4f8a4a;position:fixed;inset:0;z-index:100;display:grid;place-content:center;align-content:safe center;overflow-y:auto;box-sizing:border-box;padding:16px;justify-items:center;gap:clamp(20px,4vh,40px);background:radial-gradient(120% 90% at 50% 42%,#5f9d57,#4a8446 62%,#3a6c38);color:#fff6e0;font:700 19px/1.4 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;transition:transform .7s cubic-bezier(.6,0,.75,.25)}
 #load::before{content:"";position:absolute;inset:clamp(10px,2vmin,20px);border:3px dashed rgba(255,246,224,.72);border-radius:26px;pointer-events:none}
 #load.off{transform:translateY(-104%);pointer-events:none}
 #load svg{display:block;overflow:visible}
@@ -17,10 +17,11 @@
 @keyframes nt-breathe{0%,100%{transform:none}50%{transform:scale(1.025,.965)}}
 #load p{margin:0;min-height:1.4em;text-align:center;text-wrap:balance}
 #load progress{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#load .help,#load .more{max-width:min(86vw,34em);font-weight:400}
+#load .help,#load .more{max-width:min(86vw,34em)}
 #load .help a,#load .more a{color:inherit;font-weight:700;text-underline-offset:3px}
 #load .help a:focus-visible,#load .more a:focus-visible{outline:3px solid #f0b429;outline-offset:3px;border-radius:3px}
 #load.bad .man b{animation:none}
+@media (max-height:520px){#load.bad .way{display:none}#load.bad .name{width:min(60vw,380px)}}
 @media (prefers-reduced-motion:reduce){#load .man b{animation:none}#load{transition:opacity .3s}#load.off{transform:none;opacity:0}}
 </style>
 <div id="load">
@@ -57,10 +58,10 @@
   /** p: доля 0…1, word: ключ подписи. Возвращает обещание: браузер успел нарисовать кадр. */
   const load = (p, word) => { if (FILES && p < 1) { stage = Math.max(stage, (p - 0.5) * 2); p = 0.6 * got + 0.4 * stage; } if (word && say.textContent !== T[word]) say.textContent = T[word]; bar.value = Math.max(bar.value, Math.round(p * 100)); goal = Math.max(goal, Math.min(N - 1, Math.floor(p * N))); walk(); return new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); }); };
   load.done = async () => { if (dead) return; load(1); if (run) { run.playbackRate = 2; await new Promise((r) => { idle = r; }); } box.classList.add('off'); setTimeout(() => box.remove(), calm ? 320 : 760); };
-  load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p);
+  load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); bar.remove(); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p);
     // Без игры (например, без WebGL) работодатель всё равно должен увидеть проекты и контакты.
     const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`, more = document.createElement('p'); more.className = 'more';
-    more.innerHTML = `${T.see}: ${[a('https://meal-prep-orpin-one.vercel.app', 'Prepka'), a('https://remotable-beta.vercel.app', 'Remotable'), a('https://na-sluh.vercel.app', 'Na sluh')].join(' · ')}<br>${[a('mailto:alisherhodjaev7@gmail.com', T.mail), a('resume/Alisher-Khodzhaev.pdf', T.cv), a('https://github.com/IDKSomeKindOfUser', 'GitHub')].join(' · ')}`;
+    more.innerHTML = `${T.see}: ${[a('https://meal-prep-orpin-one.vercel.app', 'Prepka'), a('https://remotable-beta.vercel.app', 'Remotable'), a('https://na-sluh.vercel.app', 'Na sluh')].join('&nbsp;· ')}<br>${[a('mailto:alisherhodjaev7@gmail.com', T.mail), a('resume/Alisher-Khodzhaev.pdf', T.cv), a('https://github.com/IDKSomeKindOfUser', 'GitHub')].join('&nbsp;· ')}`;
     box.append(more); };
   window.ntLoad = load; load(0, 'get');
   const start = (src) => { const s = document.createElement('script'); s.src = src; s.onerror = () => load.fail(new Error('скрипт игры не загрузился')); document.body.append(s); };

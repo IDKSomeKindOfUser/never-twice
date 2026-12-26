@@ -77,8 +77,8 @@ const CFG = {
     hero: [0.62, 0.72, -0.55],
     deck: { x0: -3.62, x1: 3.62, z0: -4.20, z1: 3.88 },
     cols: 16, rows: 18, xg: -3.36, zg: -4.20,
-    radio: { x: -2.53, y: 0, z: -5.0, s: 0.80, onDeck: false },
-    radius: 0.19, carve: false, ball: [-0.84, 0.68],
+    radio: { x: -2.0, y: DECK_Y, z: -2.95, s: 0.80, onDeck: true },
+    radius: 0.19, carve: true, ball: [-0.84, 0.68],
     word: { pos: [0, 3.67, -5.2], scale: 0.58 },
     screen: { pos: [1.63, 0, 4.55], scale: 0.56, yaw: -0.25 },
   },
@@ -220,7 +220,7 @@ function buildPegs(cfg, M, rnd) {
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x = cfg.xg + (c + 0.5) * P, z = cfg.zg + (r + 0.5) * P, id = r * cols + c;
     // клетки под радиатором, катушкой, шарфом и клубком свободны от колышков
-    if (cfg.carve && x < cfg.radio.x + 2.10 && z < cfg.radio.z + 0.97) continue;
+    if (cfg.carve && x < cfg.radio.x + 2.10 * cfg.radio.s && z < cfg.radio.z + 0.97 * cfg.radio.s) continue;
     if (Math.hypot(x - cfg.hero[0], z - cfg.hero[2]) < 1.10) continue;
     if (Math.abs(x - sxCor) < 0.41 && z > cfg.hero[2] - 0.25) continue;
     if (Math.hypot(x - cfg.ball[0], z - cfg.ball[1]) < 0.42) continue;
@@ -624,6 +624,7 @@ export async function makeNasluh({ stage, phone = stage.phone, hero }) {
   }
 
   const pegMat = new THREE.Matrix4(), tV = V(), tS = V();
+  const rockE = new THREE.Euler(), rockX = V(), rockZ = V();
   let T = 0;
 
   /* ---------- покадровая жизнь мира ---------- */
@@ -705,7 +706,11 @@ export async function makeNasluh({ stage, phone = stage.phone, hero }) {
     let rock = 0, jig = 0;
     for (let i = 0; i < S.rockPress.length; i++) { const a = T - S.rockPress[i]; if (a > 0 && a < 2.4) rock += Math.exp(-a * 3.2) * Math.sin(a * 11.0) * mj01(a / 0.14); }
     for (let i = 0; i < S.needlePress.length; i++) { const a = T - S.needlePress[i]; if (a > 0 && a < 1.4) jig += Math.exp(-a * 3.8) * Math.sin(a * 15.0) * mj01(a / 0.12); }
-    S.radio.group.rotation.x = -0.012 * rock; S.radio.group.rotation.z = 0.010 * rock;
+    const rx = -0.012 * rock, rz = 0.010 * rock, er = rockE.set(rx, 0, rz);
+    const ax = rockX.set(1, 0, 0).applyEuler(er).y, az = rockZ.set(0, 0, 1).applyEuler(er).y;
+    S.radio.group.rotation.x = rx; S.radio.group.rotation.z = rz;
+    // качание идёт вокруг опорного контура ножек: нижняя точка остаётся на деке, без ухода в неё
+    S.radio.group.position.y = S.cfg.radio.y + S.cfg.radio.s * (1.34 * Math.abs(ax) + 0.36 * Math.abs(az) + 0.17 * Math.hypot(ax, az));
     const wander = 0.30 * Math.sin(T * 0.52 + 0.3) + 0.13 * Math.sin(T * 0.91 + 1.7) + 0.05 * Math.sin(T * 1.63 + 0.2);
     S.radio.pivot.rotation.z = wander + 0.34 * jig;
     // диффузор ходит на 2-3 мм перед каждым кольцом и при нажатии кнопки

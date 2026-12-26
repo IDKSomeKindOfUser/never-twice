@@ -54,6 +54,10 @@ export default `
 
 /* Озвучка ходов и кубиков для читалок. */
 .nt-live{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+/* Та же строка на экране: бумажная плашка под угловыми кнопками. */
+.nt-toast{position:absolute;left:0;right:0;top:calc(68px + env(safe-area-inset-top));z-index:8;width:max-content;max-width:calc(100vw - 24px);margin:0 auto;padding:10px 16px;background:var(--paper-hi);color:var(--ink);border:2px solid var(--ink);border-radius:12px;box-shadow:0 3px 0 rgba(0,0,0,.42);font:400 15px/1.25 var(--head);text-align:center;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity var(--t-out) var(--ease-in),transform var(--t-out) var(--ease-in)}
+.nt-toast::after{content:"";position:absolute;inset:4px;border:1.5px dashed rgba(29,18,11,.28);border-radius:6px;pointer-events:none}
+.nt-toast.is-on{opacity:1;transform:none;transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out)}
 
 /* Экраны: появление 220 мс, уход 140 мс, только прозрачность и сдвиг. */
 .nt-screen{position:absolute;inset:0;pointer-events:none;opacity:0;transform:translateY(14px);transition:opacity var(--t-out) var(--ease-in),transform var(--t-out) var(--ease-in)}
@@ -76,11 +80,14 @@ export default `
 .nt-row>*{pointer-events:auto}
 .nt-ui .nt-roll{min-height:54px;padding:0 24px;font-size:17px}
 
-/* Меню проектов раскрывается вверх над кнопкой. */
+/* Меню островов раскрывается вверх над кнопкой. */
 .nt-menu-wrap{position:relative;display:flex}
-.nt-menu{position:absolute;left:0;bottom:calc(100% + 10px);min-width:216px;display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.42);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity 120ms var(--ease-in),transform 120ms var(--ease-in);z-index:5}
+.nt-menu{position:absolute;left:0;bottom:calc(100% + 10px);min-width:216px;max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.42);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity 120ms var(--ease-in),transform 120ms var(--ease-in);z-index:5}
 .nt-menu.is-on{opacity:1;transform:none;pointer-events:auto;transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out)}
-.nt-ui .nt-mi{appearance:none;-webkit-appearance:none;display:flex;align-items:center;width:100%;min-height:46px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 15px/1.2 var(--body);text-align:left;cursor:pointer;pointer-events:auto;transition:background 120ms var(--ease-out),color 120ms var(--ease-out)}
+.nt-menu-head{flex:none;padding:6px 12px 2px;font:700 11px/1.2 var(--body);letter-spacing:.05em;color:var(--ink-soft);pointer-events:none;user-select:none;-webkit-user-select:none}
+.nt-menu-head:first-child{padding-top:2px}
+.nt-menu-head:not(:first-child){margin-top:2px;padding-top:8px;border-top:1px dashed var(--paper-edge)}
+.nt-ui .nt-mi{appearance:none;-webkit-appearance:none;flex:none;display:flex;align-items:center;width:100%;min-height:46px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--ink);font:600 15px/1.2 var(--body);text-align:left;cursor:pointer;pointer-events:auto;transition:background 120ms var(--ease-out),color 120ms var(--ease-out)}
 .nt-ui .nt-mi:hover{background:var(--ink);color:var(--paper)}
 .nt-ui .nt-mi:focus-visible{outline:3px solid var(--ring);outline-offset:2px;box-shadow:0 0 0 7px var(--ink);background:var(--ink);color:var(--paper)}
 
@@ -204,10 +211,13 @@ export default `
 .nt-credits a:hover{color:var(--red)}
 .nt-credits a:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 
-/* Высокая карточка финиша не заходит под угловые кнопки. */
+/* Высокая карточка финиша не заходит под угловые кнопки; на низком широком экране так же стоят все острова. */
 @media (min-width:761px){
  .nt-card[data-project="finish"]{max-height:calc(100% - 46px);margin-top:46px}
  .nt-faq summary{min-height:38px}
+}
+@media (min-width:761px) and (max-height:560px){
+ .nt-card{max-height:calc(100% - 46px);margin-top:46px}
 }
 
 /* Узкий экран: панель проекта становится нижним листом не выше 46dvh. */
@@ -229,13 +239,14 @@ export default `
 @media (max-width:640px){
  .nt-rules-grid{grid-template-columns:1fr;gap:18px}
 }
-@media (max-width:820px){
+@media (max-width:1030px){
  .nt-sheet-head{padding-right:calc(16px + 156px + env(safe-area-inset-right))}
 }
 @media (max-width:560px){
- .nt-sheet-head{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;row-gap:10px;padding-right:16px}
- .nt-ui .nt-sheet-head h1{max-width:calc(100% - 152px);justify-self:start;font-size:27px}
- .nt-ui .nt-sheet-head .nt-close{align-self:start}
+ .nt-rules{align-items:flex-start;padding-top:calc(66px + env(safe-area-inset-top))}
+ .nt-sheet-head{gap:10px;padding:16px 16px 12px}
+ .nt-ui .nt-sheet-head h1{flex:1 1 auto;min-width:0;max-width:none;font-size:27px}
+ .nt-ui .nt-sheet-head .nt-close{align-self:center;padding:0 12px}
 }
 @media (max-width:360px){
  .nt-ui .nt-sheet-head h1{font-size:23px}
@@ -244,12 +255,23 @@ export default `
  .nt-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
  .nt-ui .nt-roll{grid-column:1/-1;width:100%}
  .nt-menu-wrap{width:100%}
+ /* меню открывается над кнопкой броска, а не поверх неё */
+ .nt-menu{bottom:calc(100% + 74px);max-height:calc(100dvh - 196px)}
  .nt-ui .nt-menu-wrap>.tok,.nt-ui .nt-rules-btn{width:100%;padding:0 10px}
 }
 
 /* Без движения: только прозрачность. */
+/* низкий экран: все восемь островов видны без прокрутки, «Финиш» с контактами не прячется */
+@media (max-height:700px){
+ .nt-menu{gap:0;padding:6px}
+ .nt-mi{min-height:36px}
+}
+@media (max-height:500px){
+ .nt-menu{display:block;columns:2;width:400px;max-width:calc(100vw - 20px)}
+ .nt-menu-head{break-after:avoid}
+}
 @media (prefers-reduced-motion:reduce){
- .nt-screen,.nt-menu,.nt-panel .nt-card,.nt-rules,.nt-sheet,.nt-skip{transition-property:opacity!important;transition-duration:180ms!important;transform:none!important}
+ .nt-screen,.nt-menu,.nt-panel .nt-card,.nt-rules,.nt-sheet,.nt-skip,.nt-toast{transition-property:opacity!important;transition-duration:180ms!important;transform:none!important}
  .nt-die{animation:none!important}
  .nt-cbtn,.nt-lang{transition:none!important}
  .nt-faq summary::before,.nt-credits summary::before{transition:none!important}
