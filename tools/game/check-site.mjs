@@ -97,6 +97,31 @@ const jobs = [
   () => test('новый прогноз отменяет старый', {}, async (x) => {
     await x.till(() => game.dice.loaded, 'физика'); await x.page.evaluate(() => { game.atlas.guess(['night', 'finish']); game.atlas.guess(['chore']); }); await x.till(() => game.worlds.chore, 'Chore собран'); await x.page.waitForTimeout(1500); x.ok(!await x.page.evaluate(() => !!game.worlds.finish), 'лишний мир собран');
   }),
+  () => test('пока коробка открывается, миры не готовятся', {}, async (x) => {
+    const got = await x.page.evaluate(async () => {
+      const r = game.stage.renderer; let during = 0, later = 0; const count = () => { if (game.box.busy) during++; else later++; };
+      for (const k of ['initTexture', 'compile']) { const real = r[k].bind(r); r[k] = (...a) => { count(); return real(...a); }; }
+      game.start(); while (game.at !== 'board' || !later) await new Promise((ok) => setTimeout(ok, 100));
+      return { during, later };
+    });
+    x.ok(got.during === 0, 'подготовка во время открытия: ' + got.during); x.ok(got.later > 0, 'после открытия ничего не готовится');
+  }),
+  () => test('без WebGL: вместо игры проекты и контакты', { size: [390, 844], rule: Object.assign(() => null, { dead: true }), init: () => { const real = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return /webgl/i.test(kind) ? null : real.call(this, kind, ...a); }; } }, async (x) => {
+    await x.till(() => document.querySelector('#load .help'), 'сообщение');
+    const links = await x.page.evaluate(() => [...document.querySelectorAll('#load a')].map((a) => ({ href: a.getAttribute('href'), seen: a.getBoundingClientRect().bottom <= innerHeight })));
+    for (const want of ['meal-prep', 'remotable', 'na-sluh', 'mailto:', 'resume/', 't.me/', 'github.com/']) x.ok(links.some((l) => l.href.includes(want)), 'нет ссылки ' + want);
+    x.ok(links.every((l) => l.seen), 'ссылка ниже края экрана'); x.errors.length = 0;
+  }),
+  () => test('превью ссылки и иконка вкладки', {}, async (x) => {
+    const m = await x.page.evaluate(async () => {
+      const v = (s) => document.querySelector(s)?.content ?? '', image = v('meta[property="og:image"]'), img = new Image(); img.src = image ? new URL(image).pathname : '';
+      await img.decode().catch(() => {}); const icon = new Image(); icon.src = document.querySelector('link[rel=icon]')?.href ?? ''; await icon.decode().catch(() => {});
+      return { title: document.title, about: v('meta[name=description]'), ogTitle: v('meta[property="og:title"]'), ogAbout: v('meta[property="og:description"]'), url: v('meta[property="og:url"]'), image, size: [img.naturalWidth, img.naturalHeight], card: v('meta[name="twitter:card"]'), icon: icon.naturalWidth };
+    });
+    x.ok(m.title === 'Never Twice' && m.ogTitle === 'Never Twice', 'название: ' + m.title + ' / ' + m.ogTitle); x.ok(m.about.startsWith("Alisher's portfolio") && m.ogAbout === m.about, 'описание: ' + m.about);
+    x.ok(m.url === 'https://never-twice.vercel.app/' && m.image === 'https://never-twice.vercel.app/og.jpg', 'адреса: ' + m.url + ' ' + m.image); x.ok(m.size.join('x') === '1200x630', 'картинка: ' + m.size);
+    x.ok(m.card === 'summary_large_image', 'карточка: ' + m.card); x.ok(m.icon > 0, 'иконки нет');
+  }),
 ];
 const only = process.argv[3], todo = only ? jobs.slice(...only.split('-').map(Number)) : jobs; // 0-8: только эти проверки
 let next = 0; const work = async () => { while (next < todo.length) await todo[next++](); }; await Promise.all([work(), work()]); await browser.close();

@@ -36,8 +36,8 @@
   let lang = new URLSearchParams(location.search).get('lang'); try { lang ??= localStorage.getItem('nt-lang'); } catch {}
   lang = lang === 'ru' ? 'ru' : 'en'; window.NT_LANG = document.documentElement.lang = lang;
   const T = {
-    en: { get: 'Carrying the box in', parts: 'Taking out the pieces', cat: 'Waking the cat', sew: 'Sewing on the islands', set: 'Putting the board on the table', bar: 'Loading the game', bad: 'The box is stuck.', help: (a, b) => `The game did not start in this browser. ${a} or ${b}.`, again: 'Try again', tg: 'write to me on Telegram' },
-    ru: { get: 'Несём коробку', parts: 'Достаём фигурки', cat: 'Будим кота', sew: 'Пришиваем острова', set: 'Кладём поле на стол', bar: 'Игра загружается', bad: 'Коробка не открылась.', help: (a, b) => `В этом браузере игра не запустилась. ${a} или ${b}.`, again: 'Попробуйте ещё раз', tg: 'напишите мне в Telegram' },
+    en: { get: 'Carrying the box in', parts: 'Taking out the pieces', cat: 'Waking the cat', sew: 'Sewing on the islands', set: 'Putting the board on the table', bar: 'Loading the game', bad: 'The box is stuck.', help: (a, b) => `The game did not start in this browser. ${a} or ${b}.`, again: 'Try again', tg: 'write to me on Telegram', mail: 'Email', cv: 'Résumé', see: 'My projects' },
+    ru: { get: 'Несём коробку', parts: 'Достаём фигурки', cat: 'Будим кота', sew: 'Пришиваем острова', set: 'Кладём поле на стол', bar: 'Игра загружается', bad: 'Коробка не открылась.', help: (a, b) => `В этом браузере игра не запустилась. ${a} или ${b}.`, again: 'Попробуйте ещё раз', tg: 'напишите мне в Telegram', mail: 'Почта', cv: 'Резюме', see: 'Мои проекты' },
   }[lang];
   bar.setAttribute('aria-label', T.bar);
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, C = ['#cf2f17', '#f4e3c2', '#1f4fc9', '#f0b429', '#f4e3c2', '#0b6b4a', '#f2a48f', '#262a5e', '#f4e3c2', '#cf2f17'];
@@ -57,7 +57,11 @@
   /** p: доля 0…1, word: ключ подписи. Возвращает обещание: браузер успел нарисовать кадр. */
   const load = (p, word) => { if (FILES && p < 1) { stage = Math.max(stage, (p - 0.5) * 2); p = 0.6 * got + 0.4 * stage; } if (word && say.textContent !== T[word]) say.textContent = T[word]; bar.value = Math.max(bar.value, Math.round(p * 100)); goal = Math.max(goal, Math.min(N - 1, Math.floor(p * N))); walk(); return new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); }); };
   load.done = async () => { if (dead) return; load(1); if (run) { run.playbackRate = 2; await new Promise((r) => { idle = r; }); } box.classList.add('off'); setTimeout(() => box.remove(), calm ? 320 : 760); };
-  load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p); };
+  load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p);
+    // Без игры (например, без WebGL) работодатель всё равно должен увидеть проекты и контакты.
+    const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`, more = document.createElement('p'); more.className = 'help';
+    more.innerHTML = `${T.see}: ${[a('https://meal-prep-orpin-one.vercel.app', 'Prepka'), a('https://remotable-beta.vercel.app', 'Remotable'), a('https://na-sluh.vercel.app', 'Na sluh')].join(' · ')}<br>${[a('mailto:alisherhodjaev7@gmail.com', T.mail), a('resume/Alisher-Khodzhaev.pdf', T.cv), a('https://github.com/IDKSomeKindOfUser', 'GitHub')].join(' · ')}`;
+    box.append(more); };
   window.ntLoad = load; load(0, 'get');
   const start = (src) => { const s = document.createElement('script'); s.src = src; s.onerror = () => load.fail(new Error('скрипт игры не загрузился')); document.body.append(s); };
   // Сайт: игра и вещи первого экрана качаются сразу и вместе, игра начинает собираться, не дожидаясь остальных.

@@ -1,6 +1,7 @@
 // Сборка для хостинга: node tools/game/site.mjs. Выход dist/: страница, части игры и вещи отдельными файлами.
 // Миры, физика и звуки скачиваются по ходу игры. Сборка для открытия с диска остаётся в build.mjs.
-import { build } from 'esbuild'; import fs from 'fs'; import path from 'path'; import { shell, loader } from './page.mjs';
+import { build } from 'esbuild'; import fs from 'fs'; import path from 'path'; import { shell, loader, HEAD } from './page.mjs';
+import zlib from 'zlib'; import { delta } from '../../mockups/game/delta.js';
 const OUT = 'dist', ENTRY = 'mockups/game/game-page.js', PAGE = 'tools/game/loader.html';
 
 // Физика хранит свой wasm строкой внутри скрипта. Выносим его в файл: браузер собирает его, пока он качается.
@@ -13,10 +14,18 @@ const wasm = { name: 'wasm', setup(b) {
   });
 } };
 
+// Геометрия поля уходит на сайт разностями: так brotli хостинга жмёт лучше. Разбирает board.js.
+const pack = { name: 'pack', setup(b) {
+  b.onLoad({ filter: /[\\/]board[^\\/]*\.bin$/ }, (a) => {
+    const file = fs.readFileSync(a.path), zipped = file[0] === 0x1f && file[1] === 0x8b, out = delta(zipped ? zlib.gunzipSync(file) : file);
+    return { contents: zipped ? zlib.gzipSync(out, { level: 9 }) : out, loader: 'file' };
+  });
+} };
+
 fs.rmSync(OUT, { recursive: true, force: true });
 const { metafile } = await build({
   entryPoints: { game: ENTRY }, outdir: `${OUT}/a`, bundle: true, minify: true, format: 'esm', splitting: true, target: 'es2022', metafile: true, logLevel: 'warning',
-  define: { NT_SITE: 'true' }, publicPath: '/a/', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', assetNames: '[name]-[hash]', plugins: [wasm],
+  define: { NT_SITE: 'true' }, publicPath: '/a/', entryNames: '[name]-[hash]', chunkNames: '[name]-[hash]', assetNames: '[name]-[hash]', plugins: [wasm, pack],
   loader: Object.fromEntries(['.jpg', '.png', '.webp', '.glb', '.bin', '.woff2', '.mp3', '.wasm'].map((x) => [x, 'file'])),
 });
 
@@ -28,7 +37,8 @@ const made = Object.fromEntries(Object.entries(outs).flatMap(([k, o]) => Object.
 // Вещи, которые берёт только один вид экрана или один язык; остальные нужны всем. Проверяет tools/game/check-site.mjs.
 const WHO = { 'board-field.webp': 'desk', 'board-field-n.webp': 'desk', 'board-atlas.webp': 'desk', 'board-field-s.webp': 'phone', 'board-field-n-s.webp': 'phone', 'board-atlas-s.webp': 'phone', 'box-top.jpg': 'en', 'box-front.jpg': 'en', 'box-side.jpg': 'en', 'board-rules.webp': 'en' };
 const files = [...[...need].map((k) => [url(k), outs[k].bytes, '']), ...[...inputs].filter((i) => made[i]).map((i) => [url(made[i]), outs[made[i]].bytes, WHO[path.basename(i)] ?? '']), ...Object.keys(made).filter((i) => /assets\/.*-ru\.(jpg|webp|bin)$/.test(i)).map((i) => [url(made[i]), outs[made[i]].bytes, 'ru'])];
-fs.writeFileSync(`${OUT}/index.html`, shell('Never Twice', loader({ src: url(entry), files }), 'en'));
+fs.writeFileSync(`${OUT}/index.html`, shell('Never Twice', loader({ src: url(entry), files }), 'en', HEAD));
+fs.copyFileSync('mockups/og.jpg', `${OUT}/og.jpg`);
 
 for (const d of ['music', 'resume']) fs.cpSync(`mockups/${d}`, `${OUT}/${d}`, { recursive: true });
 const all = fs.readdirSync(`${OUT}/a`), size = (l) => (l.reduce((s, f) => s + fs.statSync(`${OUT}/a/${f}`).size, 0) / 1e6).toFixed(1);
