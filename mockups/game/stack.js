@@ -5,7 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { sfx } from './sound.js';
-import { breath } from './breath.js';
+import { breath, pace } from './breath.js';
 import { cells, islands } from './cells.js';
 import {
   mat, felt, brass, ivory, oak, walnut, group, shade, mesh, box, ball, cyl, disk, ring, cord, word as feltWord,
@@ -357,6 +357,9 @@ function buildRope(parent, cfg, phone, z = 0.178) {
 function isPegClip(o) { return o.isGroup && o.children.length === 3 && o.children.filter((c) => c.material === oak).length === 2 && o.children.some((c) => c.material === brass); }
 
 export async function makeStack({ stage, phone = stage.phone, hero }) {
+  // В игре бюджет дыхания задаёт кадр; при сборке без игрового цикла (страница целиком, отдельный мир) даём свой.
+  const ownPace = pace.budget === Infinity, pace0 = pace.budget; if (ownPace) pace.budget = 30;
+  try {
   const rnd = seeded(31), scene = new THREE.Scene(), root = new THREE.Group(), waits = [hero.ready]; scene.add(root);
   const aspect0 = innerWidth / innerHeight, WIDE = aspect0 > 0.9;
   const LAY = WIDE ? {
@@ -854,4 +857,5 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
     debug: { O, J, items, lines, washer, word, heroHome, final: finalView, view: finalRel, reach, pose, get visitT() { return visitT; }, get act() { return act; }, get idle() { return idle; }, get walk() { return walk; }, resetVisit, finishEnterState, get cam() { return cam; } },
   };
   api.ready = Promise.all(waits); resetThings(); return api;
+  } finally { if (ownPace) pace.budget = pace0; }
 }
