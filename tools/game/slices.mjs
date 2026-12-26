@@ -1,6 +1,6 @@
 // Куски подготовки мира: node tools/game/slices.mjs <мир> [--cpu 1] [--size 1440x900] [--print файл.json] [--same файл.json] [--top 12]
 // Показывает самые длинные отрезки между breath() (в них браузер не рисует) и отпечаток сцены:
-// --print сохраняет отпечаток, --same сверяет с сохранённым. Старые синхронные миры тоже понимает.
+// --print сохраняет отпечаток, --same сверяет с сохранённым. Часы на странице стоят: небо в «Бишкеке» зависит от времени суток. Старые синхронные миры тоже понимает.
 import { build } from 'esbuild'; import fs from 'fs'; import path from 'path'; import { chromium } from 'playwright-core';
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : process.argv[i + 1]; };
 const id = process.argv[2], [w, h] = arg('size', '1440x900').split('x').map(Number), cpu = +arg('cpu', 1), top = +arg('top', 12), root = process.cwd().replace(/\\/g, '/');
@@ -29,7 +29,7 @@ const dir = path.join('.work', 'slices-' + id + '-' + process.pid); fs.mkdirSync
 try {
   await build({ stdin: { contents: entry, resolveDir: root, loader: 'js' }, outfile: `${dir}/p.js`, bundle: true, format: 'iife', loader: { '.jpg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.glb': 'binary', '.bin': 'binary', '.woff2': 'dataurl', '.mp3': 'binary' }, logLevel: 'warning',
     plugins: [{ name: 'breath', setup(b) { b.onLoad({ filter: /[\\/]breath\.js$/ }, () => ({ contents: `export const pace = { budget: 0 }; export const breath = () => { const w = (new Error().stack.split('\\n')[2] || '').match(/p\\.js:(\\d+)/); window.MARK?.(w ? +w[1] : 0); return new Promise((r) => setTimeout(() => { window.LAST = performance.now(); r(); }, 0)); };`, loader: 'js' })); } }] });
-  fs.writeFileSync(`${dir}/p.html`, '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%}canvas{display:block;width:100%;height:100%}</style><canvas></canvas><script src="p.js"></script>');
+  fs.writeFileSync(`${dir}/p.html`, '<!doctype html><meta charset="utf-8"><style>html,body{margin:0;height:100%}canvas{display:block;width:100%;height:100%}</style><canvas></canvas><script>{ const D = Date, at = 1766750400000; window.Date = class extends D { constructor(...a) { super(...(a.length ? a : [at])); } static now() { return at; } }; }</script><script src="p.js"></script>');
   const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--allow-file-access-from-files'] }), phone = w < 760, c = await b.newContext({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone }), p = await c.newPage(); p.on('pageerror', (e) => console.log('ОШИБКА', e.message));
   if (cpu > 1) await (await c.newCDPSession(p)).send('Emulation.setCPUThrottlingRate', { rate: cpu });
   await p.goto('file:///' + path.resolve(dir, 'p.html').replace(/\\/g, '/')); await p.waitForFunction(() => window.RESULT, null, { timeout: 180000 }); const R = await p.evaluate(() => window.RESULT); await b.close();
