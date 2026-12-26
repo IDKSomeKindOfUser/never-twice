@@ -491,7 +491,7 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
       if (!o.isMesh) return; const matm = o.material;
       if (matm === oak) oakParts.push(...meshGeometryIn(o, invG, null, 0.14));
       else if (matm === brass) metalParts.push(...meshGeometryIn(o, invG, brass.color, 0.14));
-      else clothParts.push(...meshGeometryIn(o, invG, matm.color, labelMeshes.has(o) ? 0.72 : null)); // у букв оставляем лицевую сторону; ткань не режем — складки наклоняют нормаль вбок
+      else clothParts.push(...meshGeometryIn(o, invG, matm.color, labelMeshes.has(o) ? 0.15 : null)); // у букв оставляем лицевую сторону, порог низкий: на складках при 0.72 в буквах появлялись щели; ткань не режем — складки наклоняют нормаль вбок
     });
     if (name === 'PHP') {
       const cells = new Map();
@@ -515,7 +515,7 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
         p.needsUpdate = true;
       });
       g.updateWorldMatrix(true, true);
-      word.traverse((o) => { if (o.isMesh) clothParts.push(...meshGeometryIn(o, invG, ink, 0.72)); });
+      word.traverse((o) => { if (o.isMesh) clothParts.push(...meshGeometryIn(o, invG, ink, 0.15)); });
     }
     for (const clip of builtClips) g.add(clip);
     for (const c of [...g.children]) if (!builtClips.includes(c)) g.remove(c); // оставляем только слитые куски и прищепки

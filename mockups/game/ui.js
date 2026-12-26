@@ -52,13 +52,14 @@ const ISLAND_CARDS = {
 };
 
 // Иконки — один набор в духе игры: фетровая заплатка со стежками и нитяные штрихи со скруглёнными концами.
-const ICON = (bg, stitch, fg, body) => `<svg class="nt-ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="${bg}"/><rect x="4.2" y="4.2" width="15.6" height="15.6" rx="4" fill="none" stroke="${stitch}" stroke-width="1.2" stroke-dasharray="2.1 2.4" stroke-linecap="round"/><g fill="none" stroke="${fg}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
+// e расширяет заплатку и её строчку, значок остаётся прежнего размера: у угловых кнопок он ложился на шов.
+const ICON = (bg, stitch, fg, body, e = 0) => `<svg class="nt-ic" viewBox="${e ? '-4 -4 32 32' : '0 0 24 24'}" width="${e ? 32 : 24}" height="${e ? 32 : 24}" aria-hidden="true" focusable="false"><rect x="${1.5 - e}" y="${1.5 - e}" width="${21 + 2 * e}" height="${21 + 2 * e}" rx="${6 + e / 2}" fill="${bg}"/><rect x="${4.2 - e}" y="${4.2 - e}" width="${15.6 + 2 * e}" height="${15.6 + 2 * e}" rx="${4 + e / 2}" fill="none" stroke="${stitch}" stroke-width="1.2" stroke-dasharray="2.1 2.4" stroke-linecap="round"/><g fill="none" stroke="${fg}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${body}</g></svg>`;
 const CREAM = '#fff6e0', INK = '#1d120b';
 const ICONS = {
   sound: ICON('#0b6b4a', 'rgba(255,246,224,.7)', CREAM,
-    '<path d="M7.6 10.1h2.3l3.1-2.7v9.2l-3.1-2.7H7.6z"/><g class="nt-snd-on"><path d="M15.4 9.4a3.9 3.9 0 0 1 0 5.2"/></g><g class="nt-snd-off"><path d="M15.2 8.8l4.2 6.4"/></g>'),
+    '<path d="M7.6 10.1h2.3l3.1-2.7v9.2l-3.1-2.7H7.6z"/><g class="nt-snd-on"><path d="M15.4 9.4a3.9 3.9 0 0 1 0 5.2"/></g><g class="nt-snd-off"><path d="M15.2 8.8l4.2 6.4"/></g>', 3.5),
   fullscreen: ICON('#1f4fc9', 'rgba(255,246,224,.7)', CREAM,
-    '<g class="nt-fs-enter"><path d="M9.2 5.4H6.9A1.5 1.5 0 0 0 5.4 6.9v2.3M14.8 5.4h2.3a1.5 1.5 0 0 1 1.5 1.5v2.3M9.2 18.6H6.9a1.5 1.5 0 0 1-1.5-1.5v-2.3M14.8 18.6h2.3a1.5 1.5 0 0 0 1.5-1.5v-2.3"/></g><g class="nt-fs-exit"><path d="M5.4 9.2h2.3a1.5 1.5 0 0 0 1.5-1.5V5.4M18.6 9.2h-2.3a1.5 1.5 0 0 1-1.5-1.5V5.4M5.4 14.8h2.3a1.5 1.5 0 0 1 1.5 1.5v2.3M18.6 14.8h-2.3a1.5 1.5 0 0 0-1.5 1.5v2.3"/></g>'),
+    '<g class="nt-fs-enter"><path d="M9.2 5.4H6.9A1.5 1.5 0 0 0 5.4 6.9v2.3M14.8 5.4h2.3a1.5 1.5 0 0 1 1.5 1.5v2.3M9.2 18.6H6.9a1.5 1.5 0 0 1-1.5-1.5v-2.3M14.8 18.6h2.3a1.5 1.5 0 0 0 1.5-1.5v-2.3"/></g><g class="nt-fs-exit"><path d="M5.4 9.2h2.3a1.5 1.5 0 0 0 1.5-1.5V5.4M18.6 9.2h-2.3a1.5 1.5 0 0 1-1.5-1.5V5.4M5.4 14.8h2.3a1.5 1.5 0 0 1 1.5 1.5v2.3M18.6 14.8h-2.3a1.5 1.5 0 0 0-1.5 1.5v2.3"/></g>', 3.5),
   close: ICON('#cf2f17', 'rgba(255,246,224,.7)', CREAM, '<path d="M8.6 8.6l6.8 6.8M15.4 8.6l-6.8 6.8"/>'),
   rules: ICON('#f0b429', 'rgba(29,18,11,.55)', INK,
     '<path d="M7 5.6h10a1.4 1.4 0 0 1 1.4 1.4v10a1.4 1.4 0 0 1-1.4 1.4H7A1.4 1.4 0 0 1 5.6 17V7A1.4 1.4 0 0 1 7 5.6z"/><path d="M8.8 9.2h6.4M8.8 12h6.4M8.8 14.8h3.8"/>'),
@@ -255,8 +256,9 @@ export function makeUI({ mount = document.body } = {}) {
     const c = corner.getBoundingClientRect(), r = root.getBoundingClientRect();
     if (!c.width || !c.height) return;
     const gap = parseFloat(getComputedStyle(corner).columnGap);
-    skipBtn.style.right = `${(r.right - c.left + (Number.isFinite(gap) ? gap : 0)).toFixed(2)}px`;
-    skipBtn.style.top = `${(c.top - r.top + (c.height - skipBtn.offsetHeight) / 2).toFixed(2)}px`;
+    const g = Number.isFinite(gap) ? gap : 0, fits = c.left - g - skipBtn.offsetWidth >= r.left; // при увеличении 200% слева места нет: тогда под угловыми кнопками
+    skipBtn.style.right = `${(r.right - (fits ? c.left - g : c.right)).toFixed(2)}px`;
+    skipBtn.style.top = `${(fits ? c.top - r.top + (c.height - skipBtn.offsetHeight) / 2 : c.bottom - r.top + g).toFixed(2)}px`;
   }
   const cornerRO = typeof ResizeObserver === 'function' ? new ResizeObserver(placeSkip) : null;
   if (cornerRO) { cornerRO.observe(corner); cornerRO.observe(skipBtn); }
@@ -267,8 +269,10 @@ export function makeUI({ mount = document.body } = {}) {
 
   // Меню не вылезает за верх экрана и не заходит под угловые кнопки: лишнее прокручивается внутри.
   function placeMenu() {
-    const r = menuEl.getBoundingClientRect(), c = corner.getBoundingClientRect(), rr = root.getBoundingClientRect();
+    menuEl.style.left = '';
+    let r = menuEl.getBoundingClientRect(); const c = corner.getBoundingClientRect(), rr = root.getBoundingClientRect();
     if (!r.width || !rr.height) return;
+    if (r.right > rr.right) { menuEl.style.left = `${-Math.ceil(r.right - rr.right + 10)}px`; r = menuEl.getBoundingClientRect(); }
     const side = r.right > c.left && r.left < c.right && c.height;
     const topLimit = side ? Math.max(10, c.bottom - rr.top + 8) : 10;
     const below = Math.max(0, rr.bottom - r.bottom);
@@ -287,69 +291,37 @@ export function makeUI({ mount = document.body } = {}) {
   let soundOn = false, fullOn = false, noteText = '';
   let goDefs = [], goBtns = [], pokeDefs = [], pokeBtns = [], pokeBuilt = false, keyPending = null;
   let toastTimer = 0, toastClear = 0, panelPending = false;
+  let used = null; // кнопка, которой игрок начал ход: к ней вернётся фокус, когда он выйдет из острова
 
-  // История для острова, меню и правил: Back сначала закрывает верхний слой, а с поля уводит со страницы.
-  const histOk = typeof history !== 'undefined' && typeof history.pushState === 'function' && typeof history.replaceState === 'function';
+  // Пока открыт остров, меню или правила, в истории браузера лежит одна лишняя запись: Back закрывает слой, а с поля уводит со страницы.
+  // Запись подгоняется под то, что на экране, а не считается по нажатиям: history.back() срабатывает не сразу,
+  // и быстрые нажатия, «Вперёд» или отменённый вход иначе оставляют лишнюю или пропавшую запись.
+  const histOk = typeof history !== 'undefined' && typeof history.pushState === 'function';
   const histKey = '__ntUi';
-  let histSeq = 0, histEntries = [], histSuppress = 0;
-  if (histOk) {
+  let histLeaving = false, histQueued = false;
+  const layerOpen = () => rulesOpen || menuOpen || panelPending || screen === 'inside';
+  const onLayer = () => !!history.state?.[histKey];
+  function histApply() {
+    histQueued = false;
+    if (histLeaving) return; // ждём popstate от своего back()
+    const open = layerOpen();
+    if (open === onLayer()) return;
     try {
-      const st = history.state;
-      if (st && typeof st === 'object' && st[histKey]) history.replaceState({ ...st, [histKey]: 0, ntLayer: '' }, '');
-    } catch {}
+      if (open) history.pushState({ [histKey]: 1 }, '');
+      else { histLeaving = true; history.back(); }
+    } catch { histLeaving = false; }
   }
-  function histPush(layer) {
-    if (!histOk) return;
-    const token = ++histSeq;
-    try {
-      const base = history.state && typeof history.state === 'object' ? history.state : {};
-      history.pushState({ ...base, [histKey]: token, ntLayer: layer }, '');
-    } catch { return; }
-    histEntries.push({ token, layer });
-  }
-  function histReplace(layer) {
-    const top = histEntries[histEntries.length - 1];
-    if (!histOk || !top) return;
-    top.layer = layer;
-    try {
-      const base = history.state && typeof history.state === 'object' ? history.state : {};
-      history.replaceState({ ...base, [histKey]: top.token, ntLayer: layer }, '');
-    } catch {}
-  }
-  function histConsume(layer) {
-    const top = histEntries[histEntries.length - 1];
-    if (!histOk || !top || top.layer !== layer) return;
-    histEntries.pop();
-    histSuppress++;
-    try { history.back(); } catch { histSuppress = Math.max(0, histSuppress - 1); }
-  }
-  function closeHistLayer(layer) {
-    if (layer === 'rules') { if (rulesOpen) closeRules({ fromHistory: true }); }
-    else if (layer === 'menu') { if (menuOpen) closeMenu({ focusBtn: true, fromHistory: true }); }
-    else if (layer === 'panel') {
-      if (screen === 'inside' || panelEl.classList.contains('is-on')) {
-        panelPending = false;
-        if (closeProject({ fromHistory: true })) emit('exit');
-      } else if (panelPending) {
-        panelPending = false;
-        emit('exit');
-      }
+  // Сверка в конце хода: смена одного слоя другим не должна дёргать историю.
+  function histSync() { if (histOk && !histQueued) { histQueued = true; queueMicrotask(histApply); } }
+  function onPopState() {
+    if (histLeaving) histLeaving = false;
+    else if (!onLayer()) {
+      if (rulesOpen) closeRules();
+      if (menuOpen) closeMenu({ focusBtn: true });
+      const pending = panelPending;
+      if (closeProject() || pending) emit('exit');
     }
-  }
-  function onPopState(e) {
-    if (histSuppress > 0) { histSuppress--; return; }
-    if (!histEntries.length) return;
-    const st = e.state;
-    const token = st && typeof st === 'object' ? st[histKey] : 0;
-    let keep = 0;
-    if (token) {
-      const i = histEntries.findIndex((x) => x.token === token);
-      if (i < 0) return;
-      keep = i + 1;
-    }
-    const closing = histEntries.slice(keep).reverse();
-    histEntries = histEntries.slice(0, keep);
-    for (const ent of closing) closeHistLayer(ent.layer);
+    histSync(); // «Вперёд» на уже закрытый слой: шагаем обратно
   }
   if (histOk) addEventListener('popstate', onPopState);
 
@@ -373,7 +345,7 @@ export function makeUI({ mount = document.body } = {}) {
     goEl.textContent = ''; goBtns = goDefs.map((it) => {
       const b = document.createElement('button');
       b.type = 'button'; b.className = 'tok tok-paper nt-key'; b.dataset.go = it.id; b.textContent = it.label;
-      b.addEventListener('click', () => emit('go', it.id));
+      b.addEventListener('click', () => { used = b; emit('go', it.id); });
       goEl.append(b); return b;
     });
     syncKeys();
@@ -409,15 +381,17 @@ export function makeUI({ mount = document.body } = {}) {
       }
       if (pokeEl.hidden) { pokeEl.hidden = false; pokeEl.inert = false; }
     }
-    if (wasGo && !wantGo) keyPending = 'auto';
+    if (wasGo && !wantGo) keyPending = { kind: 'go', id: ae.dataset.go };
     if (wasPoke && !wantPoke) keyPending = wantGo ? 'go' : 'auto';
     if (keyPending) {
-      if (typeof keyPending === 'object' && wantPoke) {
+      const fromGo = keyPending.kind === 'go';
+      if (keyPending.kind === 'poke' && wantPoke) {
         const b = pokeBtns.find((x) => x.dataset.poke === keyPending.name) || pokeBtns[0];
         keyPending = null; if (b) b.focus({ preventScroll: true });
-      } else if ((keyPending === 'go' || keyPending === 'auto') && wantGo && goBtns[0]) {
-        keyPending = null; goBtns[0].focus({ preventScroll: true });
-      } else if (keyPending === 'auto' && wantPoke && pokeBtns[0]) {
+      } else if ((keyPending === 'go' || keyPending === 'auto' || fromGo) && wantGo && goBtns[0]) {
+        const b = goBtns.find((x) => x.dataset.go === keyPending.id) || goBtns[0];
+        keyPending = null; b.focus({ preventScroll: true });
+      } else if ((keyPending === 'auto' || fromGo) && wantPoke && pokeBtns[0]) {
         keyPending = null; pokeBtns[0].focus({ preventScroll: true });
       } else if (keyPending && (wasGo || wasPoke) && !wantGo && !wantPoke && usable(skipBtn)) {
         skipBtn.focus({ preventScroll: true });
@@ -475,6 +449,7 @@ export function makeUI({ mount = document.body } = {}) {
     skipBtn.inert = !busy || modal;
     if (modal) { menuOpen = false; menuEl.classList.remove('is-on'); projectsBtn.setAttribute('aria-expanded', 'false'); }
     syncKeys();
+    histSync();
   }
 
   // Листок в руках: кнопок поля нет, остаётся одна, которая кладёт его обратно. Фокус переходит на неё и потом возвращается.
@@ -505,6 +480,7 @@ export function makeUI({ mount = document.body } = {}) {
   }
 
   function showScreen(name) {
+    if (screen === 'inside' && name === 'board') say(t('Board'));
     screen = name; root.dataset.screen = name;
     for (const [k, el] of Object.entries(screens)) el.classList.toggle('is-on', k === name);
     if (name !== 'inside') { panelEl.classList.remove('is-on'); setDiving(false); }
@@ -516,7 +492,7 @@ export function makeUI({ mount = document.body } = {}) {
     if (name !== 'box' && name !== 'board') return false;
     if (rulesOpen) closeRules({ focusBack: false });
     const focusInRoot = root.contains(document.activeElement);
-    panelOpener = null;
+    panelOpener = null; panelPending = false;
     showScreen(name);
     if (focusInRoot) {
       const cur = document.activeElement;
@@ -534,21 +510,14 @@ export function makeUI({ mount = document.body } = {}) {
     const p = PROJECTS[key] || ISLAND_CARDS[key];
     if (!p) return false;
     hideToast();
-    let histOverlay = false;
-    if (rulesOpen) {
-      const top = histEntries[histEntries.length - 1];
-      histOverlay = top?.layer === 'rules';
-      closeRules({ focusBack: false, keepHistory: histOverlay });
-    }
+    const fresh = screen !== 'inside' || project !== p;
+    if (rulesOpen) closeRules({ focusBack: false });
     const ae = document.activeElement;
     let opener = usable(ae) && root.contains(ae) ? ae : null;
     if (opener && menuEl.contains(opener)) opener = projectsBtn;
-    panelOpener = opener || projectsBtn;
-    if (menuOpen) {
-      const top = histEntries[histEntries.length - 1];
-      histOverlay = histOverlay || top?.layer === 'menu';
-      closeMenu({ keepHistory: top?.layer === 'menu' });
-    }
+    panelOpener = used || opener || projectsBtn; // used может быть ещё скрыта: проверяется при закрытии
+    used = null;
+    if (menuOpen) closeMenu();
     project = p;
     const extra = !PROJECTS[key];
     cardEl.dataset.project = p.id;
@@ -576,10 +545,7 @@ export function makeUI({ mount = document.body } = {}) {
     faqList.innerHTML = (p.faq || []).map(([q, a]) => `<details name="nt-faq"><summary>${t(q)}</summary><p>${typeof a === 'function' ? a() : t(a)}</p></details>`).join('');
     showScreen('inside');
     panelPending = false;
-    const top = histEntries[histEntries.length - 1];
-    if (top?.layer === 'panel') { /* уже внутри */ }
-    else if (histOverlay || top?.layer === 'menu' || top?.layer === 'rules') histReplace('panel');
-    else histPush('panel');
+    if (fresh) say(t(p.name));
     panelEl.classList.add('is-on'); sfx.play('R02', { gain: 0.6 });
     syncInert();
     nameEl.focus({ preventScroll: true });
@@ -589,10 +555,7 @@ export function makeUI({ mount = document.body } = {}) {
   function armProject() {
     if (screen === 'inside' || panelEl.classList.contains('is-on')) return;
     panelPending = true;
-    const top = histEntries[histEntries.length - 1];
-    if (top?.layer === 'panel') return;
-    if (top?.layer === 'menu' || top?.layer === 'rules') histReplace('panel');
-    else histPush('panel');
+    histSync();
   }
 
   // Строка под текстом карточки острова: выбранная вещь в Stack, счётчик в Night.
@@ -645,11 +608,13 @@ export function makeUI({ mount = document.body } = {}) {
   }
   paintFull();
 
-  function closeProject({ focusBack = true, fromHistory = false } = {}) {
-    if (screen !== 'inside' && !panelEl.classList.contains('is-on')) return false;
+  function closeProject({ focusBack = true } = {}) {
+    if (screen !== 'inside' && !panelEl.classList.contains('is-on')) {
+      if (panelPending) { panelPending = false; histSync(); } // вход отменён, пока камера летела
+      return false;
+    }
     const opener = panelOpener;
     panelPending = false;
-    if (!fromHistory) histConsume('panel');
     panelEl.classList.remove('is-on');
     showScreen('board');
     panelOpener = null;
@@ -662,33 +627,23 @@ export function makeUI({ mount = document.body } = {}) {
 
   function openRules() {
     if (rulesOpen) return false;
-    let fromMenu = false;
-    if (menuOpen) {
-      const top = histEntries[histEntries.length - 1];
-      fromMenu = top?.layer === 'menu';
-      closeMenu({ keepHistory: fromMenu });
-    }
+    if (menuOpen) closeMenu();
     const ae = document.activeElement;
     rulesOpener = usable(ae) && root.contains(ae) && !panelEl.contains(ae) ? ae : rulesBtn;
     rulesOpen = true;
     rulesEl.classList.add('is-on'); sfx.play('R02', { gain: 0.8 });
     rulesEl.inert = false;
-    const top = histEntries[histEntries.length - 1];
-    if (top?.layer === 'rules') { /* уже верх */ }
-    else if (fromMenu || top?.layer === 'menu') histReplace('rules');
-    else histPush('rules');
     syncInert();
     rulesTitle.focus({ preventScroll: true });
     return true;
   }
 
-  function closeRules({ focusBack = true, fromHistory = false, keepHistory = false } = {}) {
+  function closeRules({ focusBack = true } = {}) {
     if (!rulesOpen) return false;
     const opener = rulesOpener;
     rulesOpen = false;
     rulesEl.classList.remove('is-on'); rulesEl.inert = true;
     rulesOpener = null;
-    if (!fromHistory && !keepHistory) histConsume('rules');
     syncInert();
     emit('rulesclose');
     if (focusBack) {
@@ -712,21 +667,20 @@ export function makeUI({ mount = document.body } = {}) {
     menuEl.classList.add('is-on'); sfx.play('R02', { gain: 0.6, rate: 1.1 });
     projectsBtn.setAttribute('aria-expanded', 'true');
     placeMenu();
-    histPush('menu');
     syncInert();
     focusMenuItem(index);
   }
-  function closeMenu({ focusBtn = false, fromHistory = false, keepHistory = false } = {}) {
+  function closeMenu({ focusBtn = false } = {}) {
     if (!menuOpen) return;
     menuOpen = false;
     menuEl.classList.remove('is-on');
     projectsBtn.setAttribute('aria-expanded', 'false');
-    if (!fromHistory && !keepHistory) histConsume('menu');
     syncInert();
     if (focusBtn) projectsBtn.focus({ preventScroll: true });
   }
   function chooseProject(id) {
-    closeMenu({ focusBtn: true, keepHistory: true });
+    closeMenu({ focusBtn: true });
+    used = projectsBtn;
     emit('go', id);
   }
   function handleExit() {
@@ -737,7 +691,7 @@ export function makeUI({ mount = document.body } = {}) {
   // Нажатия на кнопки.
   root.addEventListener('click', (e) => { const b = e.target.closest?.('button, a, summary'); if (b && !b.disabled) sfx.play('R01', { gain: 0.7 }); }, true); // раньше самих действий: переключатель звука ещё слышно
   openBtn.addEventListener('click', () => emit('start'));
-  rollBtn.addEventListener('click', () => emit('roll'));
+  rollBtn.addEventListener('click', () => { used = rollBtn; emit('roll'); });
   rulesBtn.addEventListener('click', () => { openRules(); emit('rules'); });
   skipBtn.addEventListener('click', () => emit('skip'));
   backBtn.addEventListener('click', handleExit);
@@ -763,6 +717,7 @@ export function makeUI({ mount = document.body } = {}) {
   });
 
   function onDocPointer(e) {
+    if (e.target.tagName === 'CANVAS') used = null; // ход начат нажатием по столу, а не кнопкой
     if (menuOpen && !menuWrap.contains(e.target)) closeMenu();
   }
   function onDocKey(e) {
@@ -814,5 +769,6 @@ export function makeUI({ mount = document.body } = {}) {
     if (ownStyle && !document.querySelector('.nt-ui')) styleEl.remove();
   }
 
+  histSync(); // страницу перезагрузили с открытым слоем: его запись больше ни к чему
   return { root, on, setScreen, setBusy, setHolding, setDiving, say, roll, openProject, armProject, closeProject, openRules, closeRules, setNote, contact, setSound, setGo, setPokes, destroy };
 }

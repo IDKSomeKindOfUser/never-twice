@@ -46,7 +46,7 @@ export default `
 .nt-cbtn:active,.nt-lang:active{transform:translateY(1px);box-shadow:0 1px 0 #4a2810}
 .nt-cbtn:focus-visible,.nt-lang:focus-visible{outline:3px solid #f0b429;outline-offset:3px;box-shadow:0 0 0 7px #1d120b,0 2px 0 #4a2810}
 .nt-lang{display:grid;place-content:center;box-sizing:border-box;font:400 14px/1 "Dela",sans-serif;letter-spacing:.02em;text-decoration:none}
-.nt-cbtn .nt-ic{display:block;width:24px;height:24px}
+.nt-cbtn .nt-ic{display:block;width:32px;height:32px}
 .nt-cbtn[aria-pressed="false"] .nt-snd-on{display:none}
 .nt-cbtn[aria-pressed="true"] .nt-snd-off{display:none}
 .nt-cbtn[aria-pressed="false"] .nt-fs-exit{display:none}
@@ -83,6 +83,7 @@ export default `
 /* Меню островов раскрывается вверх над кнопкой. */
 .nt-menu-wrap{position:relative;display:flex}
 .nt-menu{position:absolute;left:0;bottom:calc(100% + 10px);min-width:216px;max-height:calc(100dvh - 120px);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--paper);border:2px solid var(--ink);border-radius:12px;box-shadow:0 4px 0 rgba(0,0,0,.42);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity 120ms var(--ease-in),transform 120ms var(--ease-in);z-index:5}
+.nt-bar:has(.nt-menu.is-on){z-index:9}
 .nt-menu.is-on{opacity:1;transform:none;pointer-events:auto;transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out)}
 .nt-menu-head{flex:none;padding:6px 12px 2px;font:700 11px/1.2 var(--body);letter-spacing:.05em;color:var(--ink-soft);pointer-events:none;user-select:none;-webkit-user-select:none}
 .nt-menu-head:first-child{padding-top:2px}
@@ -148,7 +149,7 @@ export default `
 .nt-faq details[open] summary::before{transform:rotate(45deg)}
 .nt-faq summary:focus-visible,.nt-faq a:focus-visible{outline:3px solid var(--ring);outline-offset:-1px;box-shadow:0 0 0 2px var(--ink)}
 .nt-faq details p{padding:0 0 10px 20px;font:400 16px/1.5 var(--body)}
-.nt-faq a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.nt-faq a{padding:2px 0;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .nt-card[data-project="prepka"]{--accent:#cf2f17}
 .nt-card[data-project="remotable"]{--accent:#1f4fc9}
 .nt-card[data-project="na-sluh"]{--accent:#946508}
@@ -207,7 +208,7 @@ export default `
 .nt-credits p{margin:6px 0 0}
 .nt-credits ul{margin:4px 0 0;padding:0 0 0 16px}
 .nt-credits li{margin:2px 0}
-.nt-credits a{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.nt-credits a{padding:4px 0;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .nt-credits a:hover{color:var(--red)}
 .nt-credits a:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 
@@ -269,6 +270,19 @@ export default `
 @media (max-height:500px){
  .nt-menu{display:block;columns:2;width:400px;max-width:calc(100vw - 20px)}
  .nt-menu-head{break-after:avoid}
+}
+/* Уже 300 px бывает только при увеличении страницы (телефон на 200%): кнопки и пункты встают в столбец и переносятся. */
+@media (max-width:300px){
+ .nt-row{grid-template-columns:minmax(0,1fr)}
+ .nt-ui .nt-row .tok{white-space:normal;padding:6px 10px}
+ .nt-menu{display:flex;columns:auto;width:auto;right:0;min-width:0;max-width:none}
+ .nt-toast{top:calc(118px + env(safe-area-inset-top))}
+ .nt-ui .nt-open{white-space:normal;padding:6px 12px}
+ .nt-ui .nt-name{font-size:21px}
+ .nt-card[data-project="finish"] .nt-links{grid-template-columns:1fr}
+ .nt-sheet-head{flex-wrap:wrap}
+ .nt-ui .nt-sheet-head h1{flex-basis:100%}
+ .nt-ui .nt-sheet h2{font-size:19px}
 }
 @media (prefers-reduced-motion:reduce){
  .nt-screen,.nt-menu,.nt-panel .nt-card,.nt-rules,.nt-sheet,.nt-skip,.nt-toast{transition-property:opacity!important;transition-duration:180ms!important;transform:none!important}
