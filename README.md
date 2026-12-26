@@ -1,8 +1,16 @@
-# Never Twice
+<h1 align="center"><img src="docs/title.svg" width="560" alt="Never Twice"></h1>
 
-My portfolio, except it's a board game. It runs in the browser and takes about five minutes.
+<h3 align="center"><a href="https://never-twice-blush.vercel.app">▶ Play it in your browser</a></h3>
 
-![The box opens, the dice roll, the felt figure hops to Remotable and the camera dives in](docs/hero.webp)
+<p align="center">three.js · English / Russian · about five minutes</p>
+
+My portfolio, except it's a board game.
+
+[![The box opens, the dice roll, the felt figure hops to Remotable and the camera dives in](docs/hero.webp)](https://never-twice-blush.vercel.app)
+
+The full trailer, with sound:
+
+https://github.com/user-attachments/assets/2f2bfff8-71fa-4682-8718-5e7f473c00be
 
 You open the box, roll the dice and move a small knitted figure around the board. Each island you land on opens into its own little world. Three of them are apps I built and use myself:
 
@@ -10,7 +18,9 @@ You open the box, roll the dice and move a small knitted figure around the board
 - [Remotable](https://remotable-beta.vercel.app) looks for remote jobs.
 - [Na sluh](https://na-sluh.vercel.app) picks a podcast while your hands are busy (in Russian).
 
-The other five are about my stack, late nights with bugs, Bishkek, chores nobody has automated yet, and how to reach me. If you're in a hurry, skip the dice and tap any island. You can also pet the cat.
+The other five are about my stack, late nights with bugs, Bishkek, chores nobody has automated yet, and how to reach me. You can also pet the cat.
+
+*In a hurry? Skip the dice and tap any island.*
 
 The name is a rule I try to live by: the second time I do a boring thing, I start writing code.
 
@@ -23,10 +33,6 @@ The name is a rule I try to live by: the second time I do a boring thing, I star
 <p align="center">
 <img src="docs/5-night.webp" width="46%" alt="Night: a bug crawls across the laptop screen">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<img src="docs/6-cat.webp" width="46%" alt="A hand pets the cat">
 </p>
-
-## Status
-
-Still in progress. All eight islands are playable in English and Russian, on desktop and on a phone, with music and sound effects. There is no public link yet. I'm making the game load faster first, then it goes online.
 
 ## Running it
 
@@ -53,11 +59,12 @@ The cat is a modified version of [3d modelling my cat: Fripouille](https://sketc
 
 Furniture and textures come from [Poly Haven](https://polyhaven.com) (CC0). The music is by Kevin MacLeod, AurosonMusic, Lucien Kemper, Matthew C. Wright and Cael Forrest, also CC BY 4.0. Track names and links are in the credits inside the game. The trailer uses a shortened "Lobby Time" by Kevin MacLeod ([incompetech.com](https://incompetech.com)).
 
+<details>
+<summary>Sound credits</summary>
+
 Sounds from Freesound, trimmed, CC BY 4.0: [calm seawaves](https://freesound.org/people/Eelke/sounds/462592/) by Eelke, [gentle breeze 3](https://freesound.org/people/DC2014/sounds/231406/) by DC2014, [Heartbeat](https://freesound.org/people/nhaudio/sounds/185067/) by nhaudio, [Buzzing fly](https://freesound.org/people/SpinOpel/sounds/817718/) by SpinOpel, [Fast Ticking Slowing Down](https://freesound.org/people/PatrickLieberkind/sounds/212971/) by PatrickLieberkind, [Tapping Wood 3](https://freesound.org/people/F.M.Audio/sounds/617054/) by F.M.Audio, [Wooden Door Knock](https://freesound.org/people/djmawson/sounds/622229/) by djmawson, [Astrarium_Metal_OneShot_012](https://freesound.org/people/AstrariumRecords/sounds/884876/) by AstrariumRecords, [Plastic Tap](https://freesound.org/people/Cpfcfan10/sounds/846553/) by Cpfcfan10, [Swoosh Long](https://freesound.org/people/AleXZavesa/sounds/854088/) by AleXZavesa, [SqueakyDoor 15](https://freesound.org/people/Department64/sounds/661760/) by Department64, [Cloth Rubbing 1](https://freesound.org/people/CUDenverSound/sounds/486924/) by CUDenverSound, [Cushion pat](https://freesound.org/people/DJ%20Burnham/sounds/76778/) by DJ Burnham. The other recordings are CC0.
 
-## Full Trailer
-
-https://github.com/user-attachments/assets/2f2bfff8-71fa-4682-8718-5e7f473c00be
+</details>
 
 ## Contact
 

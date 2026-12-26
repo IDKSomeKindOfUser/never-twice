@@ -119,7 +119,7 @@ const jobs = [
       return { title: document.title, about: v('meta[name=description]'), ogTitle: v('meta[property="og:title"]'), ogAbout: v('meta[property="og:description"]'), url: v('meta[property="og:url"]'), image, size: [img.naturalWidth, img.naturalHeight], card: v('meta[name="twitter:card"]'), icon: icon.naturalWidth };
     });
     x.ok(m.title === 'Never Twice' && m.ogTitle === 'Never Twice', 'название: ' + m.title + ' / ' + m.ogTitle); x.ok(m.about.startsWith("Alisher's portfolio") && m.ogAbout === m.about, 'описание: ' + m.about);
-    x.ok(m.url === 'https://never-twice.vercel.app/' && m.image === 'https://never-twice.vercel.app/og.jpg', 'адреса: ' + m.url + ' ' + m.image); x.ok(m.size.join('x') === '1200x630', 'картинка: ' + m.size);
+    x.ok(m.url === 'https://never-twice-blush.vercel.app/' && m.image === 'https://never-twice-blush.vercel.app/og.jpg', 'адреса: ' + m.url + ' ' + m.image); x.ok(m.size.join('x') === '1200x630', 'картинка: ' + m.size);
     x.ok(m.card === 'summary_large_image', 'карточка: ' + m.card); x.ok(m.icon > 0, 'иконки нет');
   }),
 ];
