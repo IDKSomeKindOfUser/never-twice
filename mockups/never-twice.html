@@ -17,9 +17,9 @@
 @keyframes nt-breathe{0%,100%{transform:none}50%{transform:scale(1.025,.965)}}
 #load p{margin:0;min-height:1.4em;text-align:center;text-wrap:balance}
 #load progress{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-#load .help{max-width:min(86vw,34em);font-weight:400}
-#load .help a{color:inherit;font-weight:700;text-underline-offset:3px}
-#load .help a:focus-visible{outline:3px solid #f0b429;outline-offset:3px;border-radius:3px}
+#load .help,#load .more{max-width:min(86vw,34em);font-weight:400}
+#load .help a,#load .more a{color:inherit;font-weight:700;text-underline-offset:3px}
+#load .help a:focus-visible,#load .more a:focus-visible{outline:3px solid #f0b429;outline-offset:3px;border-radius:3px}
 #load.bad .man b{animation:none}
 @media (prefers-reduced-motion:reduce){#load .man b{animation:none}#load{transition:opacity .3s}#load.off{transform:none;opacity:0}}
 </style>
@@ -59,7 +59,7 @@
   load.done = async () => { if (dead) return; load(1); if (run) { run.playbackRate = 2; await new Promise((r) => { idle = r; }); } box.classList.add('off'); setTimeout(() => box.remove(), calm ? 320 : 760); };
   load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p);
     // Без игры (например, без WebGL) работодатель всё равно должен увидеть проекты и контакты.
-    const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`, more = document.createElement('p'); more.className = 'help';
+    const a = (href, text) => `<a href="${href}" target="_blank" rel="noopener noreferrer">${text}</a>`, more = document.createElement('p'); more.className = 'more';
     more.innerHTML = `${T.see}: ${[a('https://meal-prep-orpin-one.vercel.app', 'Prepka'), a('https://remotable-beta.vercel.app', 'Remotable'), a('https://na-sluh.vercel.app', 'Na sluh')].join(' · ')}<br>${[a('mailto:alisherhodjaev7@gmail.com', T.mail), a('resume/Alisher-Khodzhaev.pdf', T.cv), a('https://github.com/IDKSomeKindOfUser', 'GitHub')].join(' · ')}`;
     box.append(more); };
   window.ntLoad = load; load(0, 'get');
