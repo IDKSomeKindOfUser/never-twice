@@ -40,8 +40,8 @@ export function makeMusic({ base = 'music/' } = {}) {
   if (!base.endsWith('/')) base += '/';
   const read = () => { try { return localStorage.getItem(STORE_KEY); } catch { return null; } };
   const write = (v) => { try { localStorage.setItem(STORE_KEY, v); } catch { /* хранилище недоступно: играем без него */ } };
-  let pref = read(); // сохранённый выбор читаем, но страница всегда стартует тихо: звук только после нажатия
-  if (pref !== 'on' && pref !== 'off') pref = 'off';
+  let pref = read(); // по умолчанию звук включён, но играть браузер даёт только после нажатия
+  if (pref !== 'off') pref = 'on';
   let on = false;
   let sceneName = 'board';
   let voices = null;
@@ -220,5 +220,5 @@ export function makeMusic({ base = 'music/' } = {}) {
     stopAll();
   }
 
-  return { toggle, get on() { return on; }, scene, destroy };
+  return { toggle, get on() { return on; }, get wanted() { return pref === 'on'; }, scene, destroy };
 }

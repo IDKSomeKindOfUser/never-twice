@@ -171,6 +171,13 @@ async function leave() {
   await run(() => world.exit({ to: stage.view('board') })); if (turn !== my) return; world = null; at = 'board'; ui.setScreen('board'); free4(); guess();
 }
 ui.on('start', start); ui.on('roll', roll); ui.on('go', (id) => go(id.replace('-', ''))); ui.on('skip', skip); ui.on('exit', leave); ui.on('sound', (on) => { if (typeof on !== 'boolean' || on !== music.on) music.toggle(); if (music.on) sfx.enable(); else sfx.disable(); });
+// Звук включён по умолчанию: браузер даёт играть только после жеста, поэтому включаем с первым нажатием. Кнопку звука оно не трогает.
+const autoSound = (e) => {
+  if (e.target.closest?.('.nt-sound') || navigator.userActivation?.hasBeenActive === false) return; // Escape жестом не считается
+  removeEventListener('pointerup', autoSound, true); removeEventListener('keydown', autoSound, true);
+  if (music.wanted && !music.on) { ui.setSound(true); music.toggle(); sfx.enable(); }
+};
+addEventListener('pointerup', autoSound, true); addEventListener('keydown', autoSound, true);
 document.addEventListener('visibilitychange', () => sfx.hidden(document.hidden)); ui.on('again', async () => { await leave(); travel(0); });
 
 // ---- листок правил: руки подносят его к глазам, нажатие или Escape кладёт обратно
