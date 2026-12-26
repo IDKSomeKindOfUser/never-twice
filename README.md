@@ -1,7 +1,5 @@
 # Never Twice
 
-[▶ Watch the trailer](docs/never-twice-trailer.mp4) (45 seconds, with sound)
-
 My portfolio, except it's a board game. It runs in the browser and takes about five minutes.
 
 ![The box opens, the dice roll, the felt figure hops to Remotable and the camera dives in](docs/hero.webp)
@@ -52,6 +50,10 @@ The cat is a modified version of [3d modelling my cat: Fripouille](https://sketc
 Furniture and textures come from [Poly Haven](https://polyhaven.com) (CC0). The music is by Kevin MacLeod, AurosonMusic, Lucien Kemper, Matthew C. Wright and Cael Forrest, also CC BY 4.0. Track names and links are in the credits inside the game. The trailer uses a shortened "Lobby Time" by Kevin MacLeod ([incompetech.com](https://incompetech.com)).
 
 Sounds from Freesound, trimmed, CC BY 4.0: [calm seawaves](https://freesound.org/people/Eelke/sounds/462592/) by Eelke, [gentle breeze 3](https://freesound.org/people/DC2014/sounds/231406/) by DC2014, [Heartbeat](https://freesound.org/people/nhaudio/sounds/185067/) by nhaudio, [Buzzing fly](https://freesound.org/people/SpinOpel/sounds/817718/) by SpinOpel, [Fast Ticking Slowing Down](https://freesound.org/people/PatrickLieberkind/sounds/212971/) by PatrickLieberkind, [Tapping Wood 3](https://freesound.org/people/F.M.Audio/sounds/617054/) by F.M.Audio, [Wooden Door Knock](https://freesound.org/people/djmawson/sounds/622229/) by djmawson, [Astrarium_Metal_OneShot_012](https://freesound.org/people/AstrariumRecords/sounds/884876/) by AstrariumRecords, [Plastic Tap](https://freesound.org/people/Cpfcfan10/sounds/846553/) by Cpfcfan10, [Swoosh Long](https://freesound.org/people/AleXZavesa/sounds/854088/) by AleXZavesa, [SqueakyDoor 15](https://freesound.org/people/Department64/sounds/661760/) by Department64, [Cloth Rubbing 1](https://freesound.org/people/CUDenverSound/sounds/486924/) by CUDenverSound, [Cushion pat](https://freesound.org/people/DJ%20Burnham/sounds/76778/) by DJ Burnham. The other recordings are CC0.
+
+## Full Trailer
+
+https://github.com/user-attachments/assets/2f2bfff8-71fa-4682-8718-5e7f473c00be
 
 ## Contact
 
