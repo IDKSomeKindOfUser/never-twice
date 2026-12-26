@@ -152,7 +152,7 @@ document.addEventListener('visibilitychange', () => sfx.hidden(document.hidden))
 // ---- листок правил: руки подносят его к глазам, нажатие или Escape кладёт обратно
 async function readRules() {
   if (at !== 'board' || busy) return; petting.drop(); at = 'sheet'; busy = true; ui.setHolding(true); board.hover(null); ui.say(t('The rules sheet is in your hands. Press Escape to put it back.'));
-  const ok = await run(() => sheet.take()); if (ok && at === 'sheet' && camera.aspect < 0.8) ui.openRules(); // на узком экране буквы на листке мелкие, текст открывается крупно
+  await run(() => sheet.take()); // читают прямо с листа; крупный текст открывает кнопка «Правила»
 }
 async function putBack() { if (at !== 'sheet') return; const ok = await run(() => sheet.back()); if (ok && !sheet.out) { at = 'board'; ui.setHolding(false); free4(); } }
 ui.on('rulesclose', putBack); addEventListener('keydown', (e) => { if (e.key === 'Escape') putBack(); });

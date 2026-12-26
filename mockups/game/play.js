@@ -339,6 +339,7 @@ const TAKE = 3.05, BACK = 2.75, NV = 32;
 const HOLD = { n: V(-0.11, -0.455, 0.884).normalize(), e: V(-0.209, 0.88, 0.427), h: 0.216, edge: 4.669 }; HOLD.e.addScaledVector(HOLD.n, -HOLD.e.dot(HOLD.n)).normalize();
 const span = (p, a, b) => minJerk((p - a) / (b - a)), mix = (o, A, B, k) => { for (let i = 0; i < o.length; i++) o[i] = lerp(A[i], B[i], k); return o; };
 
+const NARROW = 0.8; // уже этого соотношения сторон считаем экран телефонным
 export function makeSheet({ stage, hands, sheet, calm = false }) {
   const page = []; sheet.traverse((o) => { if (o.isMesh) page.push(o); }); const mesh = page[0], geo = mesh.geometry, P = geo.attributes.position, NN = geo.attributes.normal, uv = geo.attributes.uv; mesh.frustumCulled = false;
   { // лист в модели лежит чуть повёрнутым: поворот и середину переносим из геометрии в сам лист, буквы ложатся ровно по листу
@@ -373,12 +374,17 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
 
   function aimAtReader() {
     const v = stage.view('board'), from = V(...v.at), to = V(...v.to), tan = Math.tan(THREE.MathUtils.degToRad(v.fov / 2)) * 2, asp = stage.camera.aspect, dir = to.clone().sub(from).normalize();
-    const dist = Math.max((LEN * goal.scale) / (tan * 0.86), (2 * HW * goal.scale) / (tan * asp * 0.78)); goal.pitch = Math.PI / 2 - Math.asin(-dir.y) - 0.06; goal.dist = dist;
+    const dist = Math.max((LEN * goal.scale) / (tan * 0.86), (2 * HW * goal.scale) / (tan * asp * (asp < NARROW ? 0.96 : 0.78))); goal.pitch = Math.PI / 2 - Math.asin(-dir.y) - 0.06; goal.dist = dist;
     goal.pos.copy(dir).multiplyScalar(dist).add(from); goal.k = clamp((V(...v.at).distanceTo(to) / 51.9 - 1) / 1.1, 0, 1); goal.pos.y += 0.012 * dist;
     ends.right.set(lerp(-3, 6, goal.k), lerp(6, 8, goal.k), lerp(35, 74, goal.k)); ends.left.set(lerp(-33, -24, goal.k), lerp(5, 8, goal.k), lerp(31, 74, goal.k)); plan();
   }
   const ends = { right: V(), left: V() }, nearHome = V(), farHome = V(); let takePath = null, backPath = null, clock = 0; const o3 = [0, 0, 0], tmp = V();
-  { const d = V(-Math.sin(home.yaw), 0, -Math.cos(home.yaw)); farHome.copy(home.pos).addScaledVector(d, -HH); nearHome.copy(farHome); } // T: ближний край лежащего листа
+  const desk = home.pos.clone(), front = V(-8, desk.y, 18);
+  /** На узком экране место у края стола за кадром, и руки тянулись туда через весь экран: там лист лежит перед полем. */
+  function place() {
+    home.pos.copy(stage.camera.aspect < NARROW ? front : desk); const d = V(-Math.sin(home.yaw), 0, -Math.cos(home.yaw)); farHome.copy(home.pos).addScaledVector(d, -HH); nearHome.copy(farHome); // T: ближний край лежащего листа
+    sheet.position.copy(home.pos);
+  }
   function plan() {
     // середина листа идёт дугой: сперва вверх и к себе, потом к глазам
     const G = goal.pos, H0 = home.pos; takePath = curve([[1.42, [H0.x + 1, 2, H0.z + 3.6]], [1.86, [H0.x + 5.4, 5, H0.z + 9.6]], [2.3, [lerp(H0.x + 5.4, G.x, 0.55), lerp(7, G.y, 0.5), lerp(H0.z + 9, G.z, 0.6)]], [2.95, G.toArray()]]);
@@ -469,7 +475,7 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
     if (held) for (const m of ['right', 'left']) hands[m].fing.set(chan[m]);
   }
   const knit = hands.mats.knit.color.clone(), free = () => { held = false; for (const m of ['right', 'left']) { hands[m].elbow = null; hands[m].park(); } };
-  const stop = (ok) => { const f = done; done = null; dir = 0; rate.set([0]); if (lying()) { back2 = false; p = 0; put(); restore(); if (held) free(); } f?.(ok); };
+  const stop = (ok) => { const f = done; done = null; dir = 0; rate.set([0]); if (lying()) { back2 = false; p = 0; put(); restore(); if (held) free(); place(); } f?.(ok); };
   /** d: 1 к глазам, -1 на стол. На дорожке «положить» время идёт в обратную сторону. */
   const go = (d) => {
     if (dir === d || (!dir && (d > 0 ? reading() : lying()))) return Promise.resolve(true);
@@ -481,7 +487,7 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
     /** Взять листок со стола и поднести к глазам. */
     take: () => go(1), /** Положить на место. */ back: () => go(-1),
     finish() { if (!dir) return; p = (dir > 0) === back2 ? 0 : full(); put(); if (held) for (const m of ['right', 'left']) { const h = hands[m]; h.finish(); if (!lying()) h.drive(() => out[m]); } stop(true); },
-    resize() { if (held) { aimAtReader(); put(); } },
+    resize() { if (held) { aimAtReader(); put(); } else place(); },
     update(dt) {
       if (held) clock += dt; if (!dir) { if (held && !calm) put(); return; }
       const r = rate.update(dt)[0], to = (dir > 0) === back2 ? 0 : full(), p0 = p; p = clamp(p + r * dt, 0, full()); const end = p === to && r * (to ? 1 : -1) > 0; put();
