@@ -199,7 +199,7 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('click', (e) => {
   shoot(e); if (at === 'box') { if (ray.intersectObject(box.root, true).length) start(); return; }
   if (at === 'inside') { return touchWorld(); } if (at === 'sheet') return putBack(); if (at !== 'board') return;
-  const h = board.hit(ray); if (h) { if (h.prop === 'rules') return readRules(); if (h.prop) board.poke(h.prop); if (h.island && !busy) go(h.island); return; }
+  const h = board.hit(ray); if (h) { if (h.prop === 'rules') return camera.aspect < 0.6 ? undefined : readRules(); /* телефон стоя: лист за краем, правила по кнопке */ if (h.prop) board.poke(h.prop); if (h.island && !busy) go(h.island); return; }
   if (!busy && ray.intersectObject(dice.root, true).length) return roll();
   if (overCat()) return petCat();
   const t = ray.intersectObject(stage.table)[0]; if (t && t.point.z < -15) catWalk(t.point.x, t.point.z);
