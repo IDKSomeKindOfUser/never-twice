@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { Spring, SpringV3, clamp, lerp, ss } from './motion.js';
 import { TOP } from './stage.js';
-import bin from './assets/hands.bin';
+import binFile from './assets/hands.bin';
+import { bytes } from './bytes.js';
 import RIG from './assets/hands-rig.json';
 import knitUrl from './assets/hands-knit.png';
 
@@ -54,6 +55,7 @@ class Glide {
 
 /* ---- геометрия ---- */
 const mirQ = (q, left) => { if (left) { q.y = -q.y; q.z = -q.z; } return q; };
+let bin = null; // приходит в makeHands до сборки рук
 function handGeometry(left) {
   const { n, m, scale } = RIG, buf = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength); let o = 0;
   const pi = new Int16Array(buf, o, n * 3); o += n * 6; const ix = new Uint16Array(buf.slice(o, o + m * 6)); o += m * 6;
@@ -298,6 +300,7 @@ const PINCH = [[1.2, 0.84, 0.3, 0.82, 0.49, 0.92, 0, -0.26], [1.8, 0.87, 0.25, 0
 export const pinchPose = (d) => { d = clamp(d, 1, 4); let i = 0; while (i < 2 && d > PINCH[i + 1][0]) i++; const a = PINCH[i], b = PINCH[i + 1], u = (d - a[0]) / (b[0] - a[0]), x = a.map((v, k) => v + (b[k] - v) * u); return { ...POSES.pinch, curl: [[x[1], x[2]], [x[3], x[4]], [x[3] - 0.07, x[4] + 0.16], [x[3] - 0.1, x[4] + 0.26]], thumb: x.slice(5, 8) }; };
 
 export async function makeHands({ stage, phone = stage?.phone } = {}) {
+  bin ??= await bytes(binFile);
   const knit = await new THREE.TextureLoader().loadAsync(knitUrl); knit.wrapS = knit.wrapT = THREE.RepeatWrapping; knit.anisotropy = phone ? 4 : 8;
   const mats = { skin: skinMaterial(phone), knit: sleeveMaterial(knit) }, right = new Hand(false, mats, phone), left = new Hand(true, mats, phone), root = new THREE.Group(); root.name = 'руки'; root.add(right.root, left.root);
   const v = new V3(), both = [right, left];

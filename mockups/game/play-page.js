@@ -13,6 +13,7 @@ for (const [x, z, w, h, d] of [[-10.3, 3.2, 2.6, 1.6, 2.6], [-2.2, 3.1, 1.6, 2.5
 (async () => {
 
   const dice = await makeDice({ phone }), hero = makeHero({ phone }), hands = await makeHands({ stage, phone }), play = await makePlay({ stage, phone, hands, dice, hero });
+  await dice.load();
   await hero.ready; hands.left.hide(); scene.add(dice.root, hero.root, hands.root, play.root); window.play = play; window.dice = dice; window.hands = hands; window.hero = hero;
   const update = (dt) => { play.update(dt); hands.update(dt); dice.update(dt); hero.update(dt); const c = play.camera(stage.view('board')); stage.look(c.at, c.to, c.fov); };
   const go = (from, to) => () => { play.place(from); play.moveTo(to); };

@@ -6,6 +6,7 @@ import { islands } from './cells.js';
 import { lang } from './lang.js';
 import { sfx } from './sound.js';
 import bin from './assets/board.bin';
+import { bytes } from './bytes.js';
 import fieldCol from './assets/board-field.webp';
 import fieldNor from './assets/board-field-n.webp';
 import fieldColS from './assets/board-field-s.webp';
@@ -39,7 +40,7 @@ function parse(bytes) {
 // Русские надписи на атласе: [x, y, w, h в атласе 2048, x, y в board-atlas-ru.webp]. Сделано .work/ru/patch-atlas.py.
 const ATLAS_RU = [[124, 1730, 20, 87, 1, 1], [335, 1618, 13, 87, 22, 1], [1166, 1581, 31, 25, 36, 1], [1166, 1541, 31, 25, 68, 1], [950, 1211, 29, 98, 100, 1]];
 async function gunzip(bytes) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); }
-function loadImage(src) { return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('картинка не загрузилась')); im.src = src; }); }
+function loadImage(src) { return new Promise((res, rej) => { const im = new Image(); if (!src.startsWith('data:')) im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('картинка не загрузилась')); im.src = src; }); }
 /** Накладывает русские прямоугольники на оригинальный атлас в canvas; для en не вызывается. */
 async function paintAtlas(tex, patchUrl) {
   const base = tex.image, c = document.createElement('canvas'); c.width = base.naturalWidth || base.width; c.height = base.naturalHeight || base.height;
@@ -95,11 +96,11 @@ const RISE = 0.7, riseY = track([[0, 0], [0.5, 1.055], [RISE, 1]]), riseXZ = tra
 const LIE = { tree: -0.95, door: -0.95, clock: -0.8, phones: -0.7, laptop: -0.5, yurt: 0, pot: 0, washer: -0.35, deck: 0, finishbox: 0, mount: 0, spool: -0.3, rules: 0 };
 
 export async function makeBoard({ stage, phone = stage.phone }) {
-  const { head, geos } = parse(bin);
+  const { head, geos } = parse(await bytes(bin));
   // Русские ресурсы готовятся только для ru; английская ветка не читает и не собирает их.
   let labels = null, patchUrl = null, rulesUrl = rulesCol;
   if (lang === 'ru') {
-    const lab = parse(await gunzip((await import('./assets/board-labels-ru.bin')).default));
+    const lab = parse(await gunzip(await bytes((await import('./assets/board-labels-ru.bin')).default)));
     dropOldLabels(geos, lab.head.remove); labels = lab.geos.labels;
     patchUrl = (await import('./assets/board-atlas-ru.webp')).default;
     rulesUrl = (await import('./assets/board-rules-ru.webp')).default;

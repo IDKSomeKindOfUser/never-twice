@@ -17,7 +17,8 @@ for (const v of Object.values(islands)) slab(oval(v.rx, v.rz), 0, 0.16, v.color)
 const pot = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.15, 1.25, 48), new THREE.MeshStandardMaterial({ color: '#efe2cb', roughness: 0.2 })); pot.position.set(-10.3, 0.82, 3.2); pot.castShadow = true; scene.add(pot);
 hero.root.scale.setScalar(1.2); hero.root.position.set(home.pos.x, 0.22, home.pos.z); scene.add(hero.root);
 
-const w = makePost({ stage, phone, hero }); stage.render = () => w.render();
+(async () => {
+const w = await makePost({ stage, phone, hero }); stage.render = () => w.render();
 let clock = 0, plan = []; const run = (dur, ...steps) => ({ dur, start: () => { clock = 0; plan = steps.map((s) => [...s]); } });
 const inside = () => { w.enter(); w.finish(); }, pass = (sec) => { for (let i = 0; i < Math.round(sec * 120); i++) w.update(1 / 120); };
 const update = (dt) => { while (plan.length && clock >= plan[0][0]) plan.shift()[1](); clock += dt; w.update(dt); };
@@ -46,3 +47,4 @@ addEventListener('resize', () => w.resize());
 stage.renderer.domElement.addEventListener('pointerdown', (e) => { const x = e.clientX / innerWidth * 2 - 1; w.poke(w.pick(x, 1 - e.clientY / innerHeight * 2), x); });
 const nav = document.querySelector('nav'); if (!new URLSearchParams(location.search).has('debug')) { nav.replaceChildren(); for (const [n, f] of [['Войти', () => w.enter()], ['Выйти', () => w.exit()]]) { const b = document.createElement('button'); b.textContent = n; b.onclick = f; nav.append(b); } }
 window.part.world = w; window.part.post = w; window.part.hero = hero; window.part.THREE = THREE; window.part.home = home; window.part.ready = w.warm();
+})();

@@ -7,6 +7,7 @@ import { Spring, SpringV3, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame 
 import { Soft, seeded } from './hero.js';
 import { DIVE, RISE, diveKeys, diveLowKeys, riseKeys } from './world.js';
 import { sfx } from './sound.js';
+import { breath } from './breath.js';
 import { felt, wood, mat, ivory, oak, walnut, group, put, mesh, shade, word, box, ball, cyl, ring, cord, cut, sew } from '../islands/common.js';
 import { lang } from './lang.js';
 import { ruFelt } from './ru-title.js';
@@ -94,32 +95,41 @@ function frameView(aspect, phone) {
   return { at: [focus.x, focus.y, focus.z + dist], to: [focus.x - sx * halfW, focus.y - sy * halfH, focus.z], fov };
 }
 
-export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) {
+export async function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) {
   const rnd = seeded(73), scene = new THREE.Scene(), root = new THREE.Group(), waits = [hero.ready]; scene.add(root);
   const tex = (url, srgb, rx = 1, ry = 1) => { let ok; waits.push(new Promise((r) => { ok = r; })); const t = new THREE.TextureLoader().load(url, ok, undefined, ok); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const RGB = (w, h, d, r = 0.05, seg = phone ? 2 : 3) => new RoundedBoxGeometry(w, h, d, seg, r);
+  await breath();
   const SPH = new THREE.SphereGeometry(1, phone ? 16 : 24, phone ? 10 : 14);
+  await breath();
   const CYL = (rt, rb, h, seg = phone ? 16 : 24, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
   const TOR = (r, t, rs = phone ? 8 : 12, ts = phone ? 24 : 40) => new THREE.TorusGeometry(r, t, rs, ts);
   const TUBE = (pts, r, rad = phone ? 6 : 8, tub = phone ? 16 : 24) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), tub, r, rad, false);
   const EXTR = (shape, depth, bevel = 0.03, seg = phone ? 2 : 3) => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: seg, curveSegments: phone ? 16 : 28 });
 
   /* ---------- материалы: цвета и фактуры как в утверждённом Night ---------- */
-  const maple = wood('#fff0cf'), keycap = wood('#6b4632'), tableWood = wood('#8f5a3c'), dark = wood('#633837'), slate = mat('#1f2a38', 0.96), ink = mat('#201722');
-  const rust = felt('#c9614a'), moss = felt('#5f9a86'), butter = felt('#ffcb54'), cream = felt('#fff5d5'), plum = felt('#753e66'), coral = felt('#e95442'), sea = felt('#36aeaa'), berry = felt('#ac3356'), navy = felt('#1a2149'), sky = felt('#7baee7');
+  const maple = wood('#fff0cf'), keycap = wood('#6b4632'); await breath();
+  const tableWood = wood('#8f5a3c'), dark = wood('#633837'), slate = mat('#1f2a38', 0.96), ink = mat('#201722'); await breath();
+  const rust = felt('#c9614a'), moss = felt('#5f9a86'), butter = felt('#ffcb54'), cream = felt('#fff5d5'), plum = felt('#753e66'); await breath();
+  const coral = felt('#e95442'), sea = felt('#36aeaa'), berry = felt('#ac3356'), navy = felt('#1a2149'), sky = felt('#7baee7');
+  await breath();
   const brass = new THREE.MeshStandardMaterial({ color: '#e6b15a', roughness: 0.35, metalness: 1 });
   const bgMat = felt('#ffffff', 0.45); bgMat.vertexColors = true; bgMat.side = THREE.DoubleSide;
   const codeMat = felt('#ffffff', 0.55); codeMat.vertexColors = true;
   const quiltMat = felt('#ffffff'); quiltMat.vertexColors = true; quiltMat.side = THREE.DoubleSide;
+  await breath();
   const deskCol = tex(woodCol, true, 2.0, 0.9), deskRough = tex(woodRough, false, 2.0, 0.9), deskNor = tex(woodNor, false, 2.0, 0.9);
   const deskMat = new THREE.MeshStandardMaterial({ map: deskCol, roughnessMap: deskRough, normalMap: deskNor, normalScale: new THREE.Vector2(0.25, 0.25), color: '#a1724d', roughness: 0.84 });
   const bulbMat = new THREE.MeshStandardMaterial({ color: '#fff0cf', emissive: '#ffc878', emissiveIntensity: 0, roughness: 0.4 });
   const lensMat = new THREE.MeshStandardMaterial({ color: '#fff3c4', emissive: '#ffd27d', emissiveIntensity: 1.1, roughness: 0.3 });
+  await breath();
   const glassMat = new THREE.MeshPhysicalMaterial({ color: '#bcd6ff', roughness: 0.06, metalness: 0, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide, envMap: stage.scene.environment, envMapIntensity: 1.3, clearcoat: 0.5 });
   const glassRim = new THREE.MeshPhysicalMaterial({ color: '#dfeaff', roughness: 0.05, metalness: 0, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, envMap: stage.scene.environment, envMapIntensity: 1.5 });
+  await breath();
 
   const waitMap = (t) => new Promise((res) => { let n = 0; const chk = () => { if (!t || (t.image && t.image.complete)) return res(); if (++n > 1200) return res(); setTimeout(chk, 4); }; chk(); });
   for (const m of [maple, keycap, tableWood, dark, slate, ink, rust, moss, butter, cream, plum, coral, sea, berry, navy, sky, bgMat, codeMat, quiltMat, oak, walnut, ivory]) { if (m.map) waits.push(waitMap(m.map)); if (m.normalMap) waits.push(waitMap(m.normalMap)); }
+  await breath();
   scene.background = new THREE.Color('#171a3a'); scene.environment = stage.scene.environment; scene.environmentIntensity = 0.22;
 
   /* ---------- свет: тусклая синяя луна и один теневой источник ---------- */
@@ -128,6 +138,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const key = new THREE.SpotLight('#cdcbe6', 250, 0, 0.95, 0.9, 1.45); key.position.set(-4.5, 10.5, 7.5); key.target.position.set(0.4, 1.0, 0);
   key.castShadow = true; key.shadow.mapSize.setScalar(phone ? 1024 : 2048); key.shadow.radius = phone ? 2.5 : 4.5; key.shadow.bias = -0.0003; key.shadow.normalBias = 0.03; key.shadow.camera.near = 3; key.shadow.camera.far = 28;
   scene.add(hemi, moonFill, moonFill.target, key, key.target);
+  await breath();
 
   /* ---------- комната: войлочная стена с плавным переходом в пол ---------- */
   {
@@ -141,18 +152,23 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     const m = new THREE.Mesh(g, bgMat); m.receiveShadow = true; root.add(m);
   }
 
+  await breath();
+
   /* ---------- стол и коврик ---------- */
   {
     const b = new Batch(), cx = 2.05, w = 5.5;
-    b.add(deskMat, RGB(w, 0.36, 3.8, 0.12, phone ? 3 : 5), mat4(cx, -0.18, 0.35));
-    b.add(walnut, RGB(w - 0.5, 0.26, 3.3, 0.08), mat4(cx, -0.5, 0.35));
-    for (const x of [cx - w / 2 + 0.36, cx + w / 2 - 0.36]) for (const z of [-1.18, 1.88]) b.add(walnut, RGB(0.34, 1.17, 0.34, 0.08), mat4(x, -0.91, z));
-    for (const x of [cx - 0.66, cx + 0.66]) { b.add(walnut, RGB(1.12, 0.28, 0.1, 0.04), mat4(x, -0.52, 2.03)); b.add(brass, SPH, mat4(x, -0.52, 2.11, 0, 0, 0, 0.09, 0.09, 0.09)); }
+    const top = RGB(w, 0.36, 3.8, 0.12, phone ? 3 : 5); await breath();
+    b.add(deskMat, top, mat4(cx, -0.18, 0.35)); await breath();
+    b.add(walnut, RGB(w - 0.5, 0.26, 3.3, 0.08), mat4(cx, -0.5, 0.35)); await breath();
+    for (const x of [cx - w / 2 + 0.36, cx + w / 2 - 0.36]) for (const z of [-1.18, 1.88]) { b.add(walnut, RGB(0.34, 1.17, 0.34, 0.08), mat4(x, -0.91, z)); await breath(); }
+    for (const x of [cx - 0.66, cx + 0.66]) { b.add(walnut, RGB(1.12, 0.28, 0.1, 0.04), mat4(x, -0.52, 2.03)); await breath(); b.add(brass, SPH, mat4(x, -0.52, 2.11, 0, 0, 0, 0.09, 0.09, 0.09)); await breath(); }
     // Тёплый тканый коврик под ноутбуком.
-    b.add(plum, RGB(3.96, 0.035, 2.5, 0.015, 2), mat4(LAP.x, 0.02, 0.6));
-    for (const z of [1.87, -0.67]) b.add(cream, RGB(3.98, 0.025, 0.045, 0.01, 1), mat4(LAP.x, 0.045, z));
-    b.build(root);
+    b.add(plum, RGB(3.96, 0.035, 2.5, 0.015, 2), mat4(LAP.x, 0.02, 0.6)); await breath();
+    for (const z of [1.87, -0.67]) { b.add(cream, RGB(3.98, 0.025, 0.045, 0.01, 1), mat4(LAP.x, 0.045, z)); await breath(); }
+    b.build(root); await breath();
   }
+
+  await breath();
 
   /* ---------- кровать с лоскутным одеялом, как на концепте ---------- */
   let bed;
@@ -160,12 +176,12 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     bed = group(root, BED.x, BED.y, BED.z); const parts = new THREE.Group(); bed.scale.setScalar(BED.k);
     for (const s of [-1, 1]) for (const k of [-1, 1]) {
       const h = k > 0 ? 1.574 : 3.37, x = 2.081 * s, z = k > 0 ? 2.26 : -1.187;
-      cyl(parts, walnut, x, h / 2, z, 0.135, h); ball(parts, oak, x, h, z, 0.209);
-      for (const y of [0.297, h - 0.241]) ring(parts, brass, x, y, z, 0.147, 0.027, true);
+      cyl(parts, walnut, x, h / 2, z, 0.135, h); await breath(); ball(parts, oak, x, h, z, 0.209); await breath();
+      for (const y of [0.297, h - 0.241]) { ring(parts, brass, x, y, z, 0.147, 0.027, true); await breath(); }
     }
-    box(parts, oak, 0, 0.651, 0.53, 4.285, 0.494, 3.682, 0.16); box(parts, cream, 0, 1.041, 0.555, 4.038, 0.291, 3.73, 0.144);
-    box(parts, walnut, 0, 1.943, -1.181, 4.165, 1.997, 0.181); box(parts, oak, 0, 2.965, -1.181, 4.282, 0.205, 0.292, 0.097);
-    box(parts, sky, 0, 2.214, -0.905, 3.864, 1.885, 0.365, 0.181);
+    box(parts, oak, 0, 0.651, 0.53, 4.285, 0.494, 3.682, 0.16); await breath(); box(parts, cream, 0, 1.041, 0.555, 4.038, 0.291, 3.73, 0.144); await breath();
+    box(parts, walnut, 0, 1.943, -1.181, 4.165, 1.997, 0.181); await breath(); box(parts, oak, 0, 2.965, -1.181, 4.282, 0.205, 0.292, 0.097); await breath();
+    box(parts, sky, 0, 2.214, -0.905, 3.864, 1.885, 0.365, 0.181); await breath();
     // Сетка лоскутов огибает край матраса.
     const path = new THREE.CatmullRomCurve3([V(0, 1.921, 1.427), V(0, 1.844, 1.765), V(0, 1.681, 2.306), V(0, 1.488, 2.557), V(0, 1.094, 2.645), V(0, 0.515, 2.632)]);
     const point = (a, b, lift = 0) => { const x = (a - 3) * 0.666, t = b / 4, p = path.getPointAt(t), d = path.getTangentAt(t), l = lift + 0.065 * Math.cos(x * 5 + t * 2) + 0.089 * Math.sin(PI * (a % 1)) * Math.sin(PI * (b % 1)); return V(x, p.y + d.z * l - 0.08 * x * x * (1 - t), p.z - d.y * l + 0.065 * Math.cos(x * 6)); };
@@ -176,22 +192,27 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       const g = new THREE.PlaneGeometry(1, 1, N, N); for (let k = 0; k < (N + 1) ** 2; k++) g.attributes.position.setXYZ(k, ...point(i + k % (N + 1) / N, j + Math.floor(k / (N + 1)) / N).toArray());
       g.computeVertexNormals(); b.add(quiltMat, g, null, colors[rows[j][i]]);
       long += sew(seams, ivory, [...chain(i + 0.067, j + 0.064, 0.864, 0), ...chain(i + 0.931, j + 0.064, 0, 0.869), ...chain(i + 0.931, j + 0.933, -0.864, 0), ...chain(i + 0.067, j + 0.933, 0, -0.869)], 0.008, 0.078, true).count;
+      await breath();
     }
     // Все стежки одеяла рисуются одной сеткой.
     const thread = new THREE.InstancedMesh(seams.children[0].geometry, ivory, long), m = new THREE.Matrix4(); let at = 0;
     for (const o of seams.children) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); thread.setMatrixAt(at++, m); } bed.add(thread);
-    cord(parts, cream, chain(0, 0, 6, 0, 42), 0.103); cord(parts, berry, chain(0, 4, 6, 0, 42), 0.055); for (const i of [0, 6]) cord(parts, berry, chain(i, 0, 0, 4, 24), 0.057);
-    parts.updateMatrixWorld(true); parts.traverse((o) => { if (o.isMesh) b.add(o.material, o.geometry, o.matrixWorld); }); b.build(bed);
-    sew(bed, cream, [[-1.73, 1.469, -0.719], [-1.73, 2.961, -0.719], [1.73, 2.961, -0.719], [1.73, 1.469, -0.719]], 0.018, 0.126, true);
+    await breath();
+    cord(parts, cream, chain(0, 0, 6, 0, 42), 0.103); await breath(); cord(parts, berry, chain(0, 4, 6, 0, 42), 0.055); await breath(); for (const i of [0, 6]) { cord(parts, berry, chain(i, 0, 0, 4, 24), 0.057); await breath(); }
+    parts.updateMatrixWorld(true); const partsMesh = []; parts.traverse((o) => { if (o.isMesh) partsMesh.push(o); }); for (const o of partsMesh) { b.add(o.material, o.geometry, o.matrixWorld); await breath(); }
+    b.build(bed); await breath();
+    sew(bed, cream, [[-1.73, 1.469, -0.719], [-1.73, 2.961, -0.719], [1.73, 2.961, -0.719], [1.73, 1.469, -0.719]], 0.018, 0.126, true); await breath();
   }
+
+  await breath();
 
   /* ---------- луна, звёзды и слово Night на стене ---------- */
   {
     // Полумесяц: внешняя дуга и вогнутый край одной линией.
     const arc = [], R = 0.84; for (let i = 0; i <= 46; i++) { const a = PI * (0.364 + 1.272 * i / 46); arc.push([R * Math.cos(a), R * Math.sin(a)]); }
     for (let i = 1; i < 40; i++) { const a = PI * i / 40; arc.push([R * (0.414 - 0.779 * Math.sin(a)), -R * 0.91 * Math.cos(a)]); }
-    const moon = group(root, 1.95, 5.2, -4.56); moon.rotation.z = -0.242; cut(moon, butter, arc, 0.12, 0.038);
-    sew(moon, ivory, arc.map(([x, y]) => [x, y, 0.162]), 0.013, 0.105, true, 0.054).castShadow = false;
+    const moon = group(root, 1.95, 5.2, -4.56); moon.rotation.z = -0.242; await breath(); cut(moon, butter, arc, 0.12, 0.038); await breath();
+    sew(moon, ivory, arc.map(([x, y]) => [x, y, 0.162]), 0.013, 0.105, true, 0.054).castShadow = false; await breath();
     const thread = mat('#353377', 0.85);
     const letters = (lang === 'ru'
       ? ruFelt(root, 'Night', cream, -1.72, 5.1, -4.44, 4.7, 1.62, thread)
@@ -204,11 +225,13 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       starBatch.add(butter, EXTR(shape, 0.05, 0.022, phone ? 1 : 2), mat4(x, y, z, 0, 0, rot, 1, 1, 1));
       if (rad > 0.21) { const gg = new THREE.Group(); gg.position.set(x, y, z); gg.rotation.z = rot; root.add(gg); sew(gg, ivory, pts.map(([a, b]) => [a * 0.72, b * 0.72, 0.082]), 0.012, 0.085, true); }
     };
-    star(-4.55, 5.2, -4.42, 0.27, -0.2); star(-3.35, 4.3, -4.42, 0.16, 0.4); star(-0.2, 6.18, -4.42, 0.2, 0.1);
-    star(0.72, 4.3, -4.42, 0.17, -0.5); star(3.2, 6.0, -4.42, 0.25, 0.3); star(3.45, 4.95, -4.42, 0.15, 0.7);
-    star(2.45, 4.0, -4.42, 0.18, -0.25); star(-2.0, 6.2, -4.42, 0.14, 0.5);
-    starBatch.build(root, false, false);
+    star(-4.55, 5.2, -4.42, 0.27, -0.2); await breath(); star(-3.35, 4.3, -4.42, 0.16, 0.4); await breath(); star(-0.2, 6.18, -4.42, 0.2, 0.1); await breath();
+    star(0.72, 4.3, -4.42, 0.17, -0.5); await breath(); star(3.2, 6.0, -4.42, 0.25, 0.3); await breath(); star(3.45, 4.95, -4.42, 0.15, 0.7); await breath();
+    star(2.45, 4.0, -4.42, 0.18, -0.25); await breath(); star(-2.0, 6.2, -4.42, 0.14, 0.5); await breath();
+    starBatch.build(root, false, false); await breath();
   }
+
+  await breath();
 
   /* ---------- деревянный игрушечный ноутбук ---------- */
   const laptop = new THREE.Group(); laptop.position.set(LAP.x, 0, LAP.z); laptop.scale.setScalar(LAP.k); root.add(laptop);
@@ -218,7 +241,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const screen = group(lid, 0, 2.1, 0);
   {
     const bb = new Batch();
-    bb.add(maple, RGB(5.7, 0.2, 2.7, 0.1, phone ? 3 : 5), mat4(0, 0, 0));
+    bb.add(maple, RGB(5.7, 0.2, 2.7, 0.1, phone ? 3 : 5), mat4(0, 0, 0)); await breath();
     const cols = [keycap, rust, moss, walnut], keyCols = [0, 0, 2, 0];
     for (let i = 0; i < 4; i++) {
       const row = i < 3 ? Array(11 - i % 2).fill(0.4) : [0.4, 0.4, 0.4, 1.95, 0.4, 0.4, 0.4];
@@ -226,39 +249,42 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       for (let j = 0; j < row.length; j++) {
         const l = row[j]; let mat = keycap, ci = 0;
         if (i === 0 && j === 0) { mat = rust; ci = 1; } else if (i === 2 && j === 10) { mat = moss; ci = 2; }
-        bb.add(mat, RGB(l, 0.15, 0.27, 0.055, 1), mat4(at + l / 2, 0.2, -0.72 + i * 0.36)); at += l + 0.065;
+        bb.add(mat, RGB(l, 0.15, 0.27, 0.055, 1), mat4(at + l / 2, 0.2, -0.72 + i * 0.36)); at += l + 0.065; await breath();
       }
     }
-    bb.add(walnut, RGB(1.35, 0.045, 0.42, 0.02, 2), mat4(0, 0.15, 0.98));
-    bb.build(deck, true, true);
+    bb.add(walnut, RGB(1.35, 0.045, 0.42, 0.02, 2), mat4(0, 0.15, 0.98)); await breath();
+    bb.build(deck, true, true); await breath();
 
     const lb = new Batch();
-    lb.add(maple, RGB(5.7, 4.1, 0.22, 0.08, phone ? 3 : 5), mat4(0, 0, 0.02));
-    lb.add(walnut, RGB(5.16, 3.52, 0.12, 0.05, 3), mat4(0, 0.05, 0.125));
-    lb.add(slate, RGB(5.04, 3.4, 0.1, 0.04, 3), mat4(0, 0.05, 0.165));
-    lb.add(walnut, CYL(0.05, 0.05, 0.03, 16), mat4(0, 1.93, 0.16, PI / 2, 0, 0));
+    lb.add(maple, RGB(5.7, 4.1, 0.22, 0.08, phone ? 3 : 5), mat4(0, 0, 0.02)); await breath();
+    lb.add(walnut, RGB(5.16, 3.52, 0.12, 0.05, 3), mat4(0, 0.05, 0.125)); await breath();
+    lb.add(slate, RGB(5.04, 3.4, 0.1, 0.04, 3), mat4(0, 0.05, 0.165)); await breath();
+    lb.add(walnut, CYL(0.05, 0.05, 0.03, 16), mat4(0, 1.93, 0.16, PI / 2, 0, 0)); await breath();
     const hb = new Batch();
     for (const s of [-1, 1]) {
-      hb.add(brass, RGB(0.72, 0.2, 0.05, 0.02, 2), mat4(s * 1.75, 0.15, 0.15));
-      hb.add(brass, CYL(0.062, 0.062, 0.76, 16), mat4(s * 1.75, 0.02, 0.18, 0, 0, PI / 2));
-      for (const q of [-1, 1]) hb.add(walnut, CYL(0.03, 0.03, 0.025, 12), mat4(s * 1.75 + q * 0.22, 0.16, 0.18, PI / 2, 0, 0));
+      hb.add(brass, RGB(0.72, 0.2, 0.05, 0.02, 2), mat4(s * 1.75, 0.15, 0.15)); await breath();
+      hb.add(brass, CYL(0.062, 0.062, 0.76, 16), mat4(s * 1.75, 0.02, 0.18, 0, 0, PI / 2)); await breath();
+      for (const q of [-1, 1]) { hb.add(walnut, CYL(0.03, 0.03, 0.025, 12), mat4(s * 1.75 + q * 0.22, 0.16, 0.18, PI / 2, 0, 0)); await breath(); }
     }
-    hb.build(lid, true, true);
+    hb.build(lid, true, true); await breath();
     const rows = [
       [0, [0.65, 0.88, 0.44, 0.57]], [0.32, [0.47, 1.076, 0.44]], [0.64, [0.687, 0.416, 1.09, 0.303]], [0.32, [0.432, 0.754]],
       [0, [0.702, 0.916, 0.572, 0.77, 0.721]], [0.32, [0.843, 0.753, 0.513, 0.66]], [0.64, [0.795, 0.461, 1.463]], [0.32, [0.45, 0.717, 0.682]], [0, [0.51, 0.766, 1.005, 0.47]],
     ], chalk = ['#6fa79b', '#8ba6c4', '#b0707c', '#5a7196', '#c3b48f'];
-    rows.forEach(([ind, lens], i) => {
-      let a = -2.12 + ind * 0.8;
-      lens.forEach((l, j) => { l *= 0.83; lb.add(codeMat, RGB(l, 0.13, 0.07, 0.03, 1), mat4(a + l / 2, 1.4 - i * 0.345, 0.225), chalk[(i + j) % 5]); a += l + 0.13; });
-    });
-    lb.build(screen, true, true);
+    for (let i = 0; i < rows.length; i++) {
+      const [ind, lens] = rows[i]; let a = -2.12 + ind * 0.8;
+      for (let j = 0; j < lens.length; j++) { const l = lens[j] * 0.83; lb.add(codeMat, RGB(l, 0.13, 0.07, 0.03, 1), mat4(a + l / 2, 1.4 - i * 0.345, 0.225), chalk[(i + j) % 5]); a += l + 0.13; await breath(); }
+    }
+    lb.build(screen, true, true); await breath();
   }
+
+  await breath();
 
   /* ---------- три жука: тело из утверждённого Night, ножки анимированы ---------- */
   const bugDefs = [
     { color: '#36aeaa', x: 1.42, y: 0.68, a: -0.48 }, { color: '#ffcb54', x: 0.92, y: -0.7, a: 0.86 }, { color: '#e95442', x: -0.95, y: 0.16, a: 0.35 },
   ];
+  await breath();
   const legMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55, side: THREE.DoubleSide });
   const legGeo = (() => {
     const wire = TUBE([[0, 0, 0], [0.178, 0.094, 0.058], [0.295, 0.19, -0.065]], 0.032, phone ? 5 : 6, phone ? 8 : 10);
@@ -267,9 +293,11 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     for (const [g, c] of [[wire, cw], [foot, cf]]) { const q = g.index ? g.toNonIndexed() : g; const n = q.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } q.setAttribute('color', new THREE.BufferAttribute(a, 3)); arr.push(q); }
     return mergeGeometries(arr, false);
   })();
+  await breath();
   // Тело жука — одна сетка с цветами вершин и войлочной фактурой, латунь отдельной сеткой, ножки инстансами.
   const bugBodyMat = felt('#ffffff', 0.72); bugBodyMat.vertexColors = true; bugBodyMat.color.set('#ffffff');
-  const bugs = bugDefs.map((d, i) => {
+  const bugs = [];
+  for (const [i, d] of bugDefs.entries()) {
     const g = group(screen, d.x, d.y, SCREEN_Z);
     const b = new Batch(), P = (m, geo, mx, color) => b.add(m, geo, mx, color);
     const sc = (x, y, z, a, bb, c) => mat4(x, y, z, 0, 0, 0, a, bb, c);
@@ -290,10 +318,10 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       P(bugBodyMat, CYL(0.057, 0.057, 0.034, phone ? 12 : 16), mat4(s * 0.113, 0.43, 0.344, PI / 2, 0, 0), '#201722');
       P(bugBodyMat, CYL(0.016, 0.016, 0.008, 8), mat4(s * 0.113 - 0.014, 0.451, 0.364, PI / 2, 0, 0), '#ffebc4');
     }
-    b.build(g, false, false);
+    b.build(g, false, false); await breath();
     const legs = new THREE.InstancedMesh(legGeo, legMat, 6); legs.castShadow = false; legs.receiveShadow = false; legs.frustumCulled = false; g.add(legs);
     g.scale.setScalar(BUG_SCALE); g.rotation.z = d.a;
-    return {
+    bugs.push({
       i, group: g, legs, mode: 'walk', timer: 0.5 + i * 0.7, walkLimit: 2.2 + i * 0.5, phase: i * 2.1, amp: new Spring(1, 0.25, 1), flash: 0,
       pos: new SpringV3(V(d.x, d.y, SCREEN_Z), 1.0, 0.94), rot: new Spring(d.a, 0.65, 1), sc: new Spring(BUG_SCALE, 0.45, 1), target: V(d.x, d.y, SCREEN_Z),
       edgeX: 1, home: V(d.x, d.y), frozen: 0, init: { x: d.x, y: d.y, a: d.a },
@@ -301,9 +329,12 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
       cT: 0, cDur: 1.1, cStart: V(), cVel: V(), cEnd: V(), cScale0: V(), cs: V(), cq0: new THREE.Quaternion(), cqEnd: new THREE.Quaternion(), cDelta: new THREE.Quaternion(),
       // Жизнь в банке: плавные покачивания/наклоны/повороты на пружинах, без пересечений со стеклом и соседями.
       jpos: new SpringV3(V(SLOT_X[i], SLOT_Y[i], SLOT_Z[i]), 0.9, 1), jrot: new Spring(SLOT_A[i], 0.85, 1), jyaw: new Spring(0, 0.9, 1), jarT: 0, jarA: i * 0.9, jarSlot: V(SLOT_X[i], SLOT_Y[i], SLOT_Z[i]),
-    };
-  });
+    });
+    await breath();
+  }
   const lmat4 = new THREE.Matrix4(), lquat = new THREE.Quaternion(), lpos = new THREE.Vector3(), lscale = new THREE.Vector3();
+
+  await breath();
 
   /* ---------- стеклянная банка на столе ---------- */
   const jar = new THREE.Group(); jar.position.set(JAR.x, JAR.y, JAR.z); jar.scale.setScalar(JAR.s); root.add(jar);
@@ -317,6 +348,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     jb.build(jar, true, true);
     shade(root, JAR.x, JAR.z, 1.6, 1.46, 0.45);
   }
+  await breath();
   // Крышка лежит плашмя перед банкой справа: сбоку на столе ей и увеличенной банке вместе не хватает места.
   const jarLid = new THREE.Group(); jarLid.position.set(LID_AT.x, 0, LID_AT.z); root.add(jarLid);
   {
@@ -324,6 +356,8 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     lb.add(walnut, CYL(0.26 * JAR_S, 0.26 * JAR_S, 0.13 * JAR_S, phone ? 32 : 48), mat4(0, 0.066 * JAR_S, 0));
     lb.build(jarLid, true, true);
   }
+
+  await breath();
 
   /* ---------- настольная лампа за банкой: до ноутбука не достаёт ---------- */
   const lamp = new THREE.Group(); lamp.position.set(LAMP.x, LAMP.y, LAMP.z); root.add(lamp);
@@ -342,6 +376,8 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   }
   shade(root, LAMP.x, LAMP.z, 1.25, 1.15, 0.4);
 
+  await breath();
+
   /* ---------- фонарик в левой руке героя ---------- */
   const torch = new THREE.Group(); torch.position.copy(GRIP); torch.scale.setScalar(0.75); root.add(torch);
   const torchLight = new THREE.SpotLight('#ffc27a', 80, 0, 0.52, 0.9, 1.35); torch.add(torchLight); root.add(torchLight.target); torchLight.position.set(0, 0.86, 0); torchLight.castShadow = false;
@@ -359,14 +395,15 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const beamMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.FrontSide, uniforms: { uK: { value: 0.5 } }, vertexShader: 'varying vec3 vN, vP; varying float vY; void main() { vY = position.y; vec4 p = modelViewMatrix * vec4(position, 1.); vP = p.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * p; }', fragmentShader: 'uniform float uK; varying vec3 vN, vP; varying float vY; void main() { float f = abs(dot(normalize(vN), normalize(vP))); gl_FragColor = vec4(1., .82, .48, uK * f * f * (1. - vY * vY) * smoothstep(0., .04, vY)); }' });
   const beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 0.2, 1, phone ? 28 : 48, 1, true).translate(0, 0.5, 0), beamMat); beam.position.y = 0.86; beam.renderOrder = 2; torch.add(beam);
 
+  await breath();
+
   /* ---------- состояние ---------- */
-  const cam = still(flat(stage.view('board')));
+  let cam = null; // кадр поля снимается в swap(true), когда мир забирает героя
   let mode = 'board', path = null, pt = 0, joint = -1, done = null, T = 0, visits = 0, clock = 0, veil = 0;
   let warming = false, hum = [], bugT = 0;
   const veilMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector3(0.065, 0.085, 0.2) }, uK: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, uK); }' });
   const veils = [scene, stage.scene].map((s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), veilMat); m.frustumCulled = false; m.renderOrder = 999; m.visible = false; s.add(m); return m; });
-  const savedParent = hero.root.parent, savedP = hero.root.position.clone(), savedQ = hero.root.quaternion.clone(), savedS = hero.root.scale.clone(), savedBodyY = hero.body.position.y, savedStand = hero.stand.visible;
-  const heroCast = []; hero.root.traverse((o) => { if (o.isMesh) heroCast.push([o, o.castShadow]); });
+  let savedParent, savedP, savedQ, savedS, savedBodyY = 0, savedStand = true, heroCast = [];
   let caught = 0, lampUnlocked = false, events = [], resetFlag = false;
   // Сон и пробуждение.
   let sleepT = 0, blinkT = 2.6, wakeT = 0, autoT = 0, idlePtr = 0, autoOn = false, hasPtr = false, ptrX = 0, ptrY = 0;
@@ -437,7 +474,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const tmpP = V(), tmpV = V(), tmpS = V(), tmpQ = new THREE.Quaternion(), tmpQ2 = new THREE.Quaternion(), tmpE = new THREE.Euler(), spinQ = new THREE.Quaternion(), deltaQ = new THREE.Quaternion();
   const legM = new THREE.Matrix4(), legQ = new THREE.Quaternion(), legP = new THREE.Vector3(), legS = new THREE.Vector3();
   const camOut = { p: new Array(7).fill(0), v: new Array(7).fill(0), a: new Array(7).fill(0) };
-  const view = { at: [0, 0, 0], to: [0, 0, 0], fov: 38 }, tmpStill = still(cam.p);
+  const view = { at: [0, 0, 0], to: [0, 0, 0], fov: 38 };
   const CATCH_OFF = [];
 
   /* ---------- камера и стык ---------- */
@@ -470,7 +507,10 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   function swap(inside) {
     if (inside === api.active) return; api.active = inside;
     if (inside) {
-      savedP.copy(hero.root.position); root.add(hero.root); hero.root.position.set(HERO.x, HERO.y, HERO.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s);
+      savedParent = hero.root.parent; savedP = hero.root.position.clone(); savedQ = hero.root.quaternion.clone(); savedS = hero.root.scale.clone(); savedBodyY = hero.body.position.y; savedStand = hero.stand.visible;
+      heroCast = []; hero.root.traverse((o) => { if (o.isMesh) heroCast.push([o, o.castShadow]); });
+      if (!cam) cam = still(flat(stage.view('board')));
+      root.add(hero.root); hero.root.position.set(HERO.x, HERO.y, HERO.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s);
       hero.stand.visible = false; hero.body.position.y = 0; hero.arms.left.reach = 1.12; for (const [o] of heroCast) o.castShadow = false; hero.still(); hero.arms.grow.set(0); hero.look(0.28, 0.1, 0); hero.lids.set(SQUINT); hero.finish(); hero.update(0);
       resetInside(); eventsFor(false); resetFlag = true;
     } else {
@@ -486,6 +526,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
   const go = (keys, jt) => { path = new Path({ p: [...cam.p], v: [...cam.v], a: [...cam.a] }, keys); pt = 0; joint = jt; return new Promise((r) => { done = r; }); };
   const boardHero = () => hero.root.parent === root ? { p: savedP } : { p: hero.root.position };
   function enter({ from } = {}) {
+    if (!cam) cam = still(flat(stage.view('board')));
     if (mode === 'in' || mode === 'enter') return Promise.resolve(mode === 'in'); settle(false);
     if (mode === 'board') Object.assign(cam, still(flat(from ?? stage.view('board'))));
     const fresh = mode === 'board', quick = visits > 0, f = onBoard(finalView()); mode = 'enter';
@@ -768,7 +809,7 @@ export function makeNight({ stage, phone = stage.phone, hero, oncatch = null }) 
     scene, root, active: false, ready: null, enter, exit, poke, pick, layout: () => { root.updateMatrixWorld(true); }, point, caught: 0, oncatch: typeof oncatch === 'function' ? oncatch : null,
     get mode() { return mode; },
     /** Без времени: где камера сейчас. Со временем: точка текущего пути, секунды от его начала. */
-    camera(t) { return t === undefined || !path ? viewPack(cam.p) : viewPack(path.at(t, camOut).p, joint < 0 ? api.active : (mode === 'enter') === (t >= joint)); },
+    camera(t) { if (!cam) cam = still(flat(stage.view('board'))); return t === undefined || !path ? viewPack(cam.p) : viewPack(path.at(t, camOut).p, joint < 0 ? api.active : (mode === 'enter') === (t >= joint)); },
     finish() {
       if (path) { if (joint >= 0 && pt < joint) swap(mode === 'enter'); pt = path.end; Object.assign(cam, still(path.K.at(-1).p)); veil = 0; const inside = mode === 'enter'; arrive(); if (inside) { for (const e of events.splice(0)) e[1](); hero.finish(); } move(0); }
     },

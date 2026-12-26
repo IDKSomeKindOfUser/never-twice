@@ -27,13 +27,14 @@ const home = (id) => { const p = cells[islands[id].cell].pos; if (hero.root.pare
 // Общий ввод героя для пустых миров: руки, взгляд, колпак. Выход героя закрывает сам набор.
 const introHooks = () => ({ intro: () => [[0.1, () => hero.look(0, 0.12, 0.5)], [0.3, () => hero.arms.show(0.62)], [0.5, () => hero.hat.drop(2.3)], [0.95, () => hero.look(-0.18, -0.3, 0.5)], [1.75, () => hero.look(0.05, 0.02, 0.45)]] });
 
-const blue = makeWorld({
+(async () => {
+const blue = await makeWorld({
   stage, phone, hero, island: 'remotable', felt: islands.remotable.color, wallFelt: islands.remotable.color, veil: [0.17, 0.33, 0.86],
   joint: { at: [0, 0.8, 3.95], to: [-0.05, 0.2, 3.7] }, heroPlace: { pos: [0.1, 0, -2.5], s: 1.2 },
   word: wordBlue, wordColor: '#fff3df', stitchColor: '#c5301a', wordPlace: (wide) => wide ? { pos: [1.9, 5.15, -5.4], scale: 0.72 } : { pos: [0.1, 5.2, -4.6], scale: 0.36 },
   shot: shotBlue, hooks: introHooks(),
 });
-const yellow = makeWorld({
+const yellow = await makeWorld({
   stage, phone, hero, island: 'nasluh', felt: islands.nasluh.color, wallFelt: islands.nasluh.color, veil: [0.957, 0.718, 0.23],
   joint: { at: [7.3, 1.2, 4.25], to: [7.15, 0.2, 3.1] }, heroPlace: { pos: [0.1, 0, -2.5], s: 1.2 },
   word: wordYellow, wordColor: '#2a1b10', stitchColor: '#fff0d6', wordPlace: (wide) => wide ? { pos: [1.6, 5.15, -5.4], scale: 0.86 } : { pos: [0.1, 5.2, -4.6], scale: 0.53 },
@@ -71,3 +72,4 @@ stage.renderer.domElement.addEventListener('pointerdown', (e) => { const x = e.c
 const nav = document.querySelector('nav'); if (!new URLSearchParams(location.search).has('debug')) { nav.replaceChildren(); for (const [n, f] of [['Синий: войти', () => { cur = blue; home('remotable'); blue.enter(); }], ['Синий: выйти', () => blue.exit()], ['Жёлтый: войти', () => { cur = yellow; home('nasluh'); yellow.enter(); }], ['Жёлтый: выйти', () => yellow.exit()]]) { const b = document.createElement('button'); b.textContent = n; b.onclick = f; nav.append(b); } }
 Object.assign(window.part, { blue, yellow, hero, THREE, home, cells, islands }); Object.defineProperty(window.part, 'world', { get: () => cur });
 window.part.ready = blue.warm().then(() => yellow.warm());
+})();

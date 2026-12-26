@@ -1,5 +1,5 @@
 // Звуки действий. До enable() ничего не создаёт и не скачивает.
-// files: { id: [url, ...варианты] }, context(): новый AudioContext, fetchData(url): Promise<ArrayBuffer>,
+// files: { id: [url, ...варианты] } или функция, которая их загрузит, context(): новый AudioContext, fetchData(url): Promise<ArrayBuffer>,
 // loops: { id: длина повтора в секундах }, если у файла есть запас по краям; onDuck(level): во сколько раз приглушить музыку, 1 = как обычно.
 const DUCK = 0.55, CUT = 0.05, GLIDE = 0.1, EDGE = 0.08;
 
@@ -28,7 +28,7 @@ export function makeSfx({ files, context, fetchData, random = Math.random, maxVo
   }
 
   async function load() {
-    await Promise.all(Object.entries(files).map(async ([id, urls]) => {
+    await Promise.all(Object.entries(typeof files === 'function' ? await files() : files).map(async ([id, urls]) => {
       const list = await Promise.all(urls.map(async (url) => {
         try { return await ctx.decodeAudioData(await fetchData(url)); } catch { return null; }
       }));

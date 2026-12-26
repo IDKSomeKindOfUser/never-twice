@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
+import { breath } from './breath.js';
 import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
 import { lang, t } from './lang.js';
@@ -49,9 +50,10 @@ function buildKit(phone) {
 function noCast(groupObj, mats) {
   for (const c of groupObj.children) if (c.isMesh && mats.includes(c.material)) c.castShadow = false;
 }
-function bake(groupObj, cast = true) {
+async function bake(groupObj, cast = true) {
+  await breath();
   const inv = new THREE.Matrix4(), buckets = new Map(), rm = [];
-  const walk = (o, m) => {
+  const walk = async (o, m) => {
     for (const c of o.children) {
       c.updateMatrix(); const mm = new THREE.Matrix4().multiplyMatrices(m, c.matrix);
       if (c.isInstancedMesh) continue;
@@ -59,12 +61,14 @@ function bake(groupObj, cast = true) {
         const g = c.geometry.clone().applyMatrix4(mm), key = c.material.uuid + (g.index ? 'i' : 'n');
         if (!buckets.has(key)) buckets.set(key, { mat: c.material, list: [], cast: c.castShadow });
         buckets.get(key).list.push(g); rm.push(c);
-      } else if (c.isGroup) walk(c, mm);
+        await breath();
+      } else if (c.isGroup) { await walk(c, mm); await breath(); }
     }
   };
-  walk(groupObj, inv);
+  await walk(groupObj, inv);
   for (const c of rm) c.parent.remove(c);
   for (const b of buckets.values()) {
+    await breath();
     const merged = b.list.length === 1 ? b.list[0] : mergeGeometries(b.list, false);
     if (!merged) continue;
     const m = new THREE.Mesh(merged, b.mat); m.castShadow = cast && b.cast; m.receiveShadow = true; groupObj.add(m);
@@ -72,7 +76,7 @@ function bake(groupObj, cast = true) {
 }
 
 /* ---------- бельевая верёвка, прищепки и конверты ---------- */
-function clip(g, kit, x, a, zF) {
+async function clip(g, kit, x, a, zF) {
   const cg = group(g, x, 0.058, 0), thF = 0.06, thB = 0.04, zB = -0.314;
   cg.rotation.z = a;
   // Губки обнимают конверт с клапаном и верёвку: передняя перед лицом, задняя за верёвкой.
@@ -81,10 +85,10 @@ function clip(g, kit, x, a, zF) {
   const outer = zF + 0.016 * Math.sin(thF) + 0.061 * Math.cos(thF);
   kit.disk(cg, brass, 0, 0.016, outer + 0.0135, 0.078, 0.059);
   kit.disk(cg, walnut, 0, 0.016, outer + 0.0135 + 0.035, 0.033, 0.019);
-  bake(cg, false);
+  await bake(cg, false);
   return cg;
 }
-function envelope(g, kit, name, color, lab) {
+async function envelope(g, kit, name, color, lab) {
   box(g, color, 0, 0, 0, 2.739, 1.863, 0.201, 0.098);
   hem(g, cream, 2.514, 1.634, 0.104, 0.014, 0.112);
   for (const s of [-1, 1]) sew(g, cream, [[s * 1.193, -0.739, 0.113], [s * 0.98, -0.555, 0.113]], 0.013, 0.11);
@@ -94,18 +98,22 @@ function envelope(g, kit, name, color, lab) {
   kit.disk(g, golden, 0, 0.158, 0.241, 0.168, 0.085);
   kit.ring(g, brass, 0, 0.158, 0.289, 0.138, 0.017);
   for (const s of [-1, 1]) kit.disk(g, dark, s * 0.048, 0.159, 0.287, 0.024, 0.01);
-  label(g, lab, name, 0, -0.37, 0.126, 2.4, 0.9, 'envelope');
-  bake(g); noCast(g, [brass, dark, golden]);
+  await breath();
+  await label(g, lab, name, 0, -0.37, 0.126, 2.4, 0.9, 'envelope');
+  await breath();
+  await bake(g); noCast(g, [brass, dark, golden]);
   for (const c of g.children) if (c.isMesh && c.material === color && !c.geometry.index) c.castShadow = false;
 }
-function resume(g, kit, lab) {
+async function resume(g, kit, lab) {
   const sheet = [[-1.201, 0.025], [1.201, 0.025], [1.201, -1.471], [0.666, -2.006], [-1.201, -2.006]];
   kit.cut(g, ivory, sheet, 0.073).position.z = -0.026;
   kit.cut(g, fold, [[0.666, -2.006], [0.666, -1.471], [1.201, -1.471]], 0.031, 0.016).position.z = 0.074;
   box(g, brass, 0, -0.358, 0.079, 1.817, 0.047, 0.019);
-  label(g, lab, t('Résumé'), 0, -0.81, 0.093, 2.5, 1.09375, 'paper');
+  await breath();
+  await label(g, lab, t('Résumé'), 0, -0.81, 0.093, 2.5, 1.09375, 'paper');
   for (let i = 0; i < 3; i++) box(g, sea, -0.139 - 0.093 * i, -1.258 - 0.17 * i, 0.08, 1.596 - 0.186 * i, 0.041, 0.023);
-  bake(g); noCast(g, [brass, fold]);
+  await breath();
+  await bake(g); noCast(g, [brass, fold]);
 }
 
 /* ---------- надписи: шрифт сайта, войлочные буквы на конвертах и чернила на листке ---------- */
@@ -155,12 +163,13 @@ function drawLabel(cv, text, kind) {
     c.globalCompositeOperation = 'destination-in'; c.drawImage(glyph, 0, 0);
   }), 0, 0);
 }
-function label(g, lab, text, x, y, z, width, height, kind) {
+async function label(g, lab, text, x, y, z, width, height, kind) {
   const cv = document.createElement('canvas'); cv.width = 1024; cv.height = kind === 'paper' ? 448 : 384;
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = lab.aniso; map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   map.generateMipmaps = true; map.minFilter = THREE.LinearMipmapLinearFilter; map.magFilter = THREE.LinearFilter;
   const draw = () => { drawLabel(cv, text, kind); map.needsUpdate = true; };
+  await breath();
   draw(); lab.list.push({ draw, map });
   const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, toneMapped: false });
   const o = mesh(g, new THREE.PlaneGeometry(width, height), material, x, y, z);
@@ -168,8 +177,8 @@ function label(g, lab, text, x, y, z, width, height, kind) {
 }
 
 /* ---------- заголовок из войлочных букв как в макете ---------- */
-function buildTitle(parent, phone, name, thread) {
-  if (lang === 'ru') { const p = ruFelt(parent, name, titleCream, 0, 0, 0, phone ? 6.83 : 7.44, 1.62, thread); bake(p); return p; }
+async function buildTitle(parent, phone, name, thread) {
+  if (lang === 'ru') { await breath(); const p = ruFelt(parent, name, titleCream, 0, 0, 0, phone ? 6.83 : 7.44, 1.62, thread); await bake(p); return p; }
   const w = 3.595, k = (phone ? 6.83 : 7.44) / w, patch = group(parent, 0, 0, 0);
   const outline = [[0.04, 0], [0.04, 0.737], [0.759, 0.737], [0.759, 0.543], [0.294, 0.543], [0.294, 0.442],
     [0.698, 0.442], [0.698, 0.251], [0.294, 0.251], [0.294, 0]];
@@ -177,8 +186,10 @@ function buildTitle(parent, phone, name, thread) {
   cutP(patch, titleCream, first, 0.14);
   sew(patch, thread, first.map(([x, y]) => [x, y, 0.165]), 0.016, 0.19, true, -0.09);
   const rest = 2.795;
+  await breath();
   glyphWord(patch, name.slice(1), titleCream, (w - rest) * k / 2, 0, 0, rest * k, 2.4, thread);
-  bake(patch);
+  await breath();
+  await bake(patch);
   return patch;
 }
 function cutP(p, m, pts, depth) {
@@ -195,7 +206,8 @@ const ITEMS = [
 const LINKS = { telegram: 'telegram', github: 'github', resume: 'resume', email: 'email' };
 const DROP0 = 1.3, FLAG_DOWN = -1.25;
 
-export function makePost({ stage, phone = stage.phone, hero }) {
+export async function makePost({ stage, phone = stage.phone, hero }) {
+  await breath();
   const rnd = seeded(47), kit = buildKit(phone);
   const lab = { list: [], aniso: Math.min(8, stage.renderer.capabilities.getMaxAnisotropy()) }, fontReady = loadPostFont();
   let world = null, rootRef = null;
@@ -224,9 +236,11 @@ export function makePost({ stage, phone = stage.phone, hero }) {
 
   /* ---------- сборка сцены в хуке build ---------- */
   const hooks = {
-    build(kitArg) {
+    async build(kitArg) {
+      await breath();
       rootRef = kitArg.root;
       art = group(rootRef, 0, 0, 0);
+      await breath();
 
       // Стойки и верёвка.
       const st = group(art, 0, 0, 0);
@@ -238,10 +252,13 @@ export function makePost({ stage, phone = stage.phone, hero }) {
         for (const y of [-0.074, 0, 0.074]) kit.ring(st, ropeM, x, high(x) + y, -0.694, 0.162, 0.04, true);
         for (const y of [0.316, 6.257]) kit.ring(st, brass, x, y, -0.694, 0.162, 0.037, true);
       }
-      bake(st); noCast(st, [ropeM]); art.add(st);
+      await breath();
+      await bake(st); noCast(st, [ropeM]); art.add(st);
+      await breath();
 
       rope = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.043, 0.043, 1, phone ? 6 : 8, 1, true), ropeM, ROPE_N);
       rope.castShadow = true; rope.receiveShadow = true; rope.frustumCulled = false; art.add(rope);
+      await breath();
 
       // Почтовый ящик: неподвижная часть, створка, флажок и выглядывающий конвертик.
       mailG = group(art, -2.797, 0, 0.448); mailG.rotation.y = 0.134;
@@ -249,10 +266,12 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       shade(ms, 0, 0, 4.55, 2.686, 0.484);
       box(ms, walnut, 0, 0.141, 0, 1.992, 0.282, 1.531, 0.116);
       box(ms, oak, 0, 0.746, 0, 0.66, 1.179, 0.703, 0.066);
+      await breath();
       for (const s of [-1, 1]) {
         box(ms, walnut, s * 0.503, 0.961, 0, 0.159, 0.921, 0.514).rotation.z = -s * 0.719;
         box(ms, brass, 0, 0.761 + s * 0.323, 0, 0.719, 0.115, 0.76);
       }
+      await breath();
       box(ms, walnut, 0, 1.312, 0, 3.288, 0.216, 1.917, 0.076);
       box(ms, oak, 0, 2.327, 0, 3.041, 1.836, 1.704, 0.135);
       box(ms, sea, 0, 2.315, 0.897, 2.811, 1.657, 0.124, 0.059);
@@ -264,13 +283,15 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       box(ms, walnut, 0, 3.303, 0, 3.38, 0.211, 1.994, 0.095);
       box(ms, pine, 0, 3.439, 0, 3.511, 0.113, 2.073, 0.055);
       kit.disk(ms, walnut, 1.554, 2.614, 0, 0.21, 0.152).rotation.y = PI / 2;
-      bake(ms); noCast(ms, [brass, dark]);
+      await breath();
+      await bake(ms); noCast(ms, [brass, dark]);
+      await breath();
       flapG = group(mailG, 0, 2.921, 0.986);
       box(flapG, brass, 0, -0.184, 0, 2.25, 0.368, 0.076, 0.02).castShadow = false;
       flagG = group(mailG, 1.554, 2.614, 0);
       box(flagG, brass, 0.108, 0.439, 0, 0.102, 0.975, 0.124);
       box(flagG, golden, 0.41, 0.742, 0, 0.692, 0.424, 0.149);
-      bake(flagG); noCast(flagG, [brass]);
+      await bake(flagG); noCast(flagG, [brass]);
       // Конвертик: петля peekG у края щели, внутри него лист плашмя, клапаном в ящик. Всё, что за щелью, закрывает сам ящик.
       peekG = group(mailG, 0, 2.707, 1.03); peekG.visible = false;
       const card = group(peekG, 0, 0, PEEK_IN); card.rotation.x = -PI / 2;
@@ -280,28 +301,35 @@ export function makePost({ stage, phone = stage.phone, hero }) {
       peekG.traverse((c) => { if (c.isMesh) c.castShadow = false; });
 
       // Конверты на верёвке.
-      items = ITEMS.map((it) => {
+      await breath();
+      items = [];
+      for (const it of ITEMS) {
         const g = group(art, it.x, high(it.x), -0.402); g.rotation.z = Math.atan(0.042 * it.x);
         const body = group(g, 0, 0, 0);
-        if (it.name === 'resume') resume(body, kit, lab); else envelope(group(body, 0, -0.923, 0), kit, it.label, it.color, lab);
+        if (it.name === 'resume') await resume(body, kit, lab); else await envelope(group(body, 0, -0.923, 0), kit, it.label, it.color, lab);
         // Толстый конверт с клапаном выступает дальше тонкого листа резюме.
         const zF = it.name === 'resume' ? 0.195 : 0.318;
-        const pegs = [clip(body, kit, -0.809, -0.14, zF), clip(body, kit, 0.78, 0.079, zF)];
-        return {
+        const pegs = [await clip(body, kit, -0.809, -0.14, zF), await clip(body, kit, 0.78, 0.079, zF)];
+        items.push({
           ...it, g, body, pegs,
           drop: new Spring(DROP0, 0.62, 0.58), swing: new Soft(0, 0.85, 0.14), tilt: new Soft(0, 0.5, 0.3),
           clipS: new Soft(0, 0.42, 0.28), sag: new Soft(0, 0.55, 0.4), lag: new Soft(0, 0.45, 0.32),
-        };
-      });
+        });
+        await breath();
+      }
 
       // Красный конверт в руках героя.
+      await breath();
       mail = group(rootRef, 0, 0, 0);
       mail.name = 'email';
-      envelope(mail, kit, t('Email'), red, lab);
+      await envelope(mail, kit, t('Email'), red, lab);
+      await breath();
 
       // Заголовок.
-      titleW = buildTitle(rootRef, false, 'Finish', red);
-      titleP = buildTitle(rootRef, true, 'Finish', red);
+      titleW = await buildTitle(rootRef, false, 'Finish', red);
+      await breath();
+      titleP = await buildTitle(rootRef, true, 'Finish', red);
+      await breath();
 
       return { debug: { items, art, mail, mailG, flapG, flagG, peekG, titleW, titleP, S, rope, tapWorld } };
     },
@@ -370,7 +398,8 @@ export function makePost({ stage, phone = stage.phone, hero }) {
     },
   };
 
-  const worldApi = makeWorld({
+  await breath();
+  const worldApi = await makeWorld({
     stage, phone, hero, island: 'finish', seed: 23, felt: '#cf2f17', wallFelt: '#cf2f17', veil: [0.93, 0.25, 0.14],
     joint: { at: [8.6, 1.2, -9.0], to: [8.45, 0.2, -10.15] },
     heroPlace: { pos: [1.697, 0, 1.354], s: 1.5 },
@@ -380,7 +409,7 @@ export function makePost({ stage, phone = stage.phone, hero }) {
   });
   world = worldApi;
   // Надписи перерисовываются готовым шрифтом до первого кадра мира: warm() ждёт ready.
-  worldApi.ready = Promise.all([worldApi.ready, fontReady.then(() => { for (const l of lab.list) l.draw(); })]);
+  worldApi.ready = Promise.all([worldApi.ready, fontReady.then(async () => { for (const l of lab.list) { await breath(); l.draw(); } })]);
 
   /* ---------- раскладка и кадр ---------- */
   function hideScreen() {

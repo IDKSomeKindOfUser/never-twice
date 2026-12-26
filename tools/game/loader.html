@@ -32,7 +32,7 @@
 // Экран загрузки. Клетки пришиваются по мере настоящей загрузки, фигурка идёт следом.
 // Всё движение на transform и opacity: оно не замирает, пока страница собирает сцены.
 (() => {
-  const SIZE = __SIZE__, SRC = '__SRC__', N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
+  const SIZE = __SIZE__, SRC = '__SRC__', FILES = __FILES__, N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
   let lang = new URLSearchParams(location.search).get('lang'); try { lang ??= localStorage.getItem('nt-lang'); } catch {}
   lang = lang === 'ru' ? 'ru' : 'en'; window.NT_LANG = document.documentElement.lang = lang;
   const T = {
@@ -53,13 +53,22 @@
     const T1 = n * HOP; for (let i = 1; i <= n; i++) cells[from + i].animate([{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.08)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: calm ? 1 : 260, delay: calm ? 0 : i * HOP - 210, fill: 'both', easing: 'ease-out' });
     cur = goal; run = man.animate(k, { duration: calm ? 1 : T1, fill: 'forwards' }); run.onfinish = () => { man.style.transform = spot(cur); run.cancel(); run = null; walk(); };
   };
-  let dead = false;
+  let dead = false, got = 0, stage = 0; // на сайте 0,6 пути даёт загрузка файлов, 0,4 сборка сцены: они идут одновременно
   /** p: доля 0…1, word: ключ подписи. Возвращает обещание: браузер успел нарисовать кадр. */
-  const load = (p, word) => { if (word && say.textContent !== T[word]) say.textContent = T[word]; bar.value = Math.max(bar.value, Math.round(p * 100)); goal = Math.max(goal, Math.min(N - 1, Math.floor(p * N))); walk(); return new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); }); };
+  const load = (p, word) => { if (FILES && p < 1) { stage = Math.max(stage, (p - 0.5) * 2); p = 0.6 * got + 0.4 * stage; } if (word && say.textContent !== T[word]) say.textContent = T[word]; bar.value = Math.max(bar.value, Math.round(p * 100)); goal = Math.max(goal, Math.min(N - 1, Math.floor(p * N))); walk(); return new Promise((r) => { const t = setTimeout(r, 120); requestAnimationFrame(() => setTimeout(() => { clearTimeout(t); r(); }, 0)); }); };
   load.done = async () => { if (dead) return; load(1); if (run) { run.playbackRate = 2; await new Promise((r) => { idle = r; }); } box.classList.add('off'); setTimeout(() => box.remove(), calm ? 320 : 760); };
   load.fail = (e) => { if (dead || !box.isConnected) return; dead = true; console.error(e); box.classList.add('bad'); say.textContent = T.bad; const p = document.createElement('p'); p.className = 'help'; p.innerHTML = T.help(`<a href="">${T.again}</a>`, `<a href="https://t.me/Akuma_ali" target="_blank" rel="noopener noreferrer">${T.tg}</a>`); box.append(p); };
   window.ntLoad = load; load(0, 'get');
   const start = (src) => { const s = document.createElement('script'); s.src = src; s.onerror = () => load.fail(new Error('скрипт игры не загрузился')); document.body.append(s); };
+  // Сайт: игра и вещи первого экрана качаются сразу и вместе, игра начинает собираться, не дожидаясь остальных.
+  if (FILES) {
+    const small = matchMedia('(max-width: 760px), (pointer: coarse)').matches ? 'phone' : 'desk', list = FILES.filter((f) => !f[2] || f[2] === small || f[2] === lang), sum = list.reduce((s, f) => s + f[1], 0);
+    for (const [href, size] of list) {
+      const l = document.createElement('link'), js = href.endsWith('.js'); l.rel = js ? 'modulepreload' : 'preload'; l.crossOrigin = 'anonymous'; if (!js) l.as = /\.woff2$/.test(href) ? 'font' : /\.(bin|wasm)$/.test(href) ? 'fetch' : 'image';
+      l.onload = l.onerror = () => { got += size / sum; load(0); }; l.href = href; document.head.append(l);
+    }
+    return void import(SRC).catch(load.fail);
+  }
   // С диска fetch не работает, там скрипт подключается напрямую. С сервера он качается потоком: видно настоящую долю.
   if (!location.protocol.startsWith('http')) return void load(0.5).then(() => start(SRC));
   (async () => {

@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Soft, Glide, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { sfx } from './sound.js';
+import { breath } from './breath.js';
 import { cells, islands } from './cells.js';
 import {
   mat, felt, brass, ivory, oak, walnut, group, shade, mesh, box, ball, cyl, disk, ring, cord, word as feltWord,
@@ -48,49 +49,146 @@ class Path {
 }
 const flat = (v) => [...v.at, ...v.to, v.fov], still = (p) => ({ p: [...p], v: new Array(7).fill(0), a: new Array(7).fill(0) });
 const settleSpring = (s) => { if (Math.abs(s.x) < 2e-4 && Math.abs(s.v) < 2e-4 && Math.abs(s.goal) < 2e-4) s.set(0); };
-
 /* ---------- слияние геометрии ---------- */
-/** Убирает треугольники, смотрящие от зрителя: задние половинки замкнутых тел и изнанку ткани. */
-function pruneBack(g, th) {
-  const P = g.attributes.position, keep = [];
-  for (let i = 0; i < P.count; i += 3) {
-    const ax = P.array[i * 3], ay = P.array[i * 3 + 1], az = P.array[i * 3 + 2], bx = P.array[i * 3 + 3] - ax, by = P.array[i * 3 + 4] - ay, bz = P.array[i * 3 + 5] - az, cx = P.array[i * 3 + 6] - ax, cy = P.array[i * 3 + 7] - ay, cz = P.array[i * 3 + 8] - az;
-    const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx;
-    if (nz > th * Math.sqrt(nx * nx + ny * ny + nz * nz)) keep.push(i);
-  }
-  if (keep.length * 3 === P.count) return g;
-  const out = new THREE.BufferGeometry(), idx = [];
-  for (const i of keep) idx.push(i, i + 1, i + 2);
-  for (const [name, attr] of Object.entries(g.attributes)) {
-    const s = attr.itemSize, src = attr.array, arr = new Float32Array(idx.length * s);
-    for (let j = 0; j < idx.length; j++) for (let c = 0; c < s; c++) arr[j * s + c] = src[idx[j] * s + c];
-    out.setAttribute(name, new THREE.BufferAttribute(arr, s));
-  }
-  return out;
-}
-function cleanGeometry(geo, color, prune = 0.06) {
-  let g = geo.index ? geo.toNonIndexed() : geo;
-  for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(n)) g.deleteAttribute(n);
-  if (!g.attributes.normal) g.computeVertexNormals();
-  if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-  if (prune !== null) g = pruneBack(g, prune);
-  const n = g.attributes.position.count;
-  if (color) {
-    const a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[i * 3] = color.r; a[i * 3 + 1] = color.g; a[i * 3 + 2] = color.b; }
-    g.setAttribute('color', new THREE.BufferAttribute(a, 3));
-  }
+/** Геометрия меша в системе координат space: сразу неиндексированная, без лишних копий и повторных проходов. */
+function cleanOut(P, N, U, n, color) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+  if (color) { const a = new Float32Array(n * 3), { r, g: gr, b } = color; for (let i = 0; i < n * 3; i += 3) { a[i] = r; a[i + 1] = gr; a[i + 2] = b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); }
   return g;
+}
+function cleanGeometry(src, m, color, prune = 0.06) {
+  const pa = src.attributes.position.array, pCount = src.attributes.position.count, idx = src.index ? src.index.array : null, count = idx ? idx.length : pCount;
+  const na = src.attributes.normal ? src.attributes.normal.array : null, ua = src.attributes.uv ? src.attributes.uv.array : null;
+  const e = m.elements, nm = na ? new THREE.Matrix3().getNormalMatrix(m).elements : null;
+  const affine = e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] === 1;
+  const e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], e12 = e[12], e13 = e[13], e14 = e[14];
+  const diag = affine && e1 === 0 && e2 === 0 && e4 === 0 && e6 === 0 && e8 === 0 && e9 === 0;
+  if (na && ua && affine) {
+    const n0 = nm[0], n1 = nm[1], n2 = nm[2], n3 = nm[3], n4 = nm[4], n5 = nm[5], n6 = nm[6], n7 = nm[7], n8 = nm[8];
+    if (!idx && prune !== null) {
+      // Неиндексированная геометрия (буквы): сначала отсекаем невидимые треугольники, нормали и uv считаем только для оставшихся.
+      const pos = new Float32Array(count * 3), keepTris = new Int32Array(count / 3); let kept = 0;
+      for (let v = 0; v < count; v += 3) {
+        const i = v * 3;
+        for (let s3 = i, e = i + 9; s3 < e; s3 += 3) {
+          const x = pa[s3], y = pa[s3 + 1], z = pa[s3 + 2];
+          pos[s3] = diag ? e0 * x + e12 : e0 * x + e4 * y + e8 * z + e12; pos[s3 + 1] = diag ? e5 * y + e13 : e1 * x + e5 * y + e9 * z + e13; pos[s3 + 2] = diag ? e10 * z + e14 : e2 * x + e6 * y + e10 * z + e14;
+        }
+        const ax = pos[i], ay = pos[i + 1], az = pos[i + 2], bx = pos[i + 3] - ax, by = pos[i + 4] - ay, bz = pos[i + 5] - az, cx = pos[i + 6] - ax, cy = pos[i + 7] - ay, cz = pos[i + 8] - az;
+        const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx;
+        if (nz > 0 && nz > prune * Math.sqrt(nx * nx + ny * ny + nz * nz)) keepTris[kept++] = v;
+      }
+      if (kept * 3 === count) {
+        const nor = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+        for (let o3 = 0, o2 = 0; o3 < count * 3; o3 += 3, o2 += 2) {
+          const nx = na[o3], ny = na[o3 + 1], nz = na[o3 + 2], rx = n0 * nx + n3 * ny + n6 * nz, ry = n1 * nx + n4 * ny + n7 * nz, rz = n2 * nx + n5 * ny + n8 * nz, inv = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1);
+          nor[o3] = rx * inv; nor[o3 + 1] = ry * inv; nor[o3 + 2] = rz * inv; uv[o2] = ua[o2]; uv[o2 + 1] = ua[o2 + 1];
+        }
+        const P = new Float32Array(count * 3); P.set(pos.subarray(0, count * 3));
+        return cleanOut(P, nor, uv, count, color);
+      }
+      const np = new Float32Array(kept * 9), nn = new Float32Array(kept * 9), nu = new Float32Array(kept * 6), nau = new Uint32Array(na.buffer, na.byteOffset, na.length);
+      for (let q = 0; q < kept; q++) {
+        const t5 = keepTris[q], t9 = t5 * 3, t6 = t5 * 2, o = q * 9, uo = q * 6;
+        const same = nau[t9] === nau[t9 + 3] && nau[t9] === nau[t9 + 6] && nau[t9 + 1] === nau[t9 + 4] && nau[t9 + 1] === nau[t9 + 7] && nau[t9 + 2] === nau[t9 + 5] && nau[t9 + 2] === nau[t9 + 8];
+        let sx = 0, sy = 0, sz = 0;
+        if (same) {
+          const nx = na[t9], ny = na[t9 + 1], nz = na[t9 + 2], rx = n0 * nx + n3 * ny + n6 * nz, ry = n1 * nx + n4 * ny + n7 * nz, rz = n2 * nx + n5 * ny + n8 * nz, inv = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1);
+          sx = rx * inv; sy = ry * inv; sz = rz * inv;
+        }
+        for (let j = 0; j < 3; j++) {
+          const si = t9 + j * 3, oi = o + j * 3, ui = t6 + j * 2, qi = uo + j * 2, nx = na[si], ny = na[si + 1], nz = na[si + 2];
+          np[oi] = pos[si]; np[oi + 1] = pos[si + 1]; np[oi + 2] = pos[si + 2];
+          if (same) { nn[oi] = sx; nn[oi + 1] = sy; nn[oi + 2] = sz; }
+          else { const rx = n0 * nx + n3 * ny + n6 * nz, ry = n1 * nx + n4 * ny + n7 * nz, rz = n2 * nx + n5 * ny + n8 * nz, inv = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1); nn[oi] = rx * inv; nn[oi + 1] = ry * inv; nn[oi + 2] = rz * inv; }
+          nu[qi] = ua[ui]; nu[qi + 1] = ua[ui + 1];
+        }
+      }
+      return cleanOut(np, nn, nu, kept * 3, color);
+    }
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+    if (idx) {
+      const tp = new Float32Array(pCount * 3), tn = new Float32Array(pCount * 3);
+      for (let s = 0, s3 = 0; s < pCount; s++, s3 += 3) {
+        const x = pa[s3], y = pa[s3 + 1], z = pa[s3 + 2], nx = na[s3], ny = na[s3 + 1], nz = na[s3 + 2];
+        tp[s3] = diag ? e0 * x + e12 : e0 * x + e4 * y + e8 * z + e12; tp[s3 + 1] = diag ? e5 * y + e13 : e1 * x + e5 * y + e9 * z + e13; tp[s3 + 2] = diag ? e10 * z + e14 : e2 * x + e6 * y + e10 * z + e14;
+        const rx = n0 * nx + n3 * ny + n6 * nz, ry = n1 * nx + n4 * ny + n7 * nz, rz = n2 * nx + n5 * ny + n8 * nz, inv = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1);
+        tn[s3] = rx * inv; tn[s3 + 1] = ry * inv; tn[s3 + 2] = rz * inv;
+      }
+      for (let o = 0, o3 = 0; o < count; o++, o3 += 3) {
+        const s3 = idx[o] * 3;
+        pos[o3] = tp[s3]; pos[o3 + 1] = tp[s3 + 1]; pos[o3 + 2] = tp[s3 + 2];
+      }
+      for (let o = 0, o3 = 0; o < count; o++, o3 += 3) {
+        const s3 = idx[o] * 3;
+        nor[o3] = tn[s3]; nor[o3 + 1] = tn[s3 + 1]; nor[o3 + 2] = tn[s3 + 2];
+      }
+      for (let o = 0, o2 = 0; o < count; o++, o2 += 2) {
+        const s2 = idx[o] * 2;
+        uv[o2] = ua[s2]; uv[o2 + 1] = ua[s2 + 1];
+      }
+    } else {
+      for (let o3 = 0, o2 = 0; o3 < count * 3; o3 += 3, o2 += 2) {
+        const x = pa[o3], y = pa[o3 + 1], z = pa[o3 + 2], nx = na[o3], ny = na[o3 + 1], nz = na[o3 + 2];
+        pos[o3] = diag ? e0 * x + e12 : e0 * x + e4 * y + e8 * z + e12; pos[o3 + 1] = diag ? e5 * y + e13 : e1 * x + e5 * y + e9 * z + e13; pos[o3 + 2] = diag ? e10 * z + e14 : e2 * x + e6 * y + e10 * z + e14;
+        const rx = n0 * nx + n3 * ny + n6 * nz, ry = n1 * nx + n4 * ny + n7 * nz, rz = n2 * nx + n5 * ny + n8 * nz, inv = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1);
+        nor[o3] = rx * inv; nor[o3 + 1] = ry * inv; nor[o3 + 2] = rz * inv; uv[o2] = ua[o2]; uv[o2 + 1] = ua[o2 + 1];
+      }
+    }
+    return finishPrune(pos, nor, uv, count, prune, color);
+  }
+  const pos = new Float32Array(count * 3), nor = na ? new Float32Array(count * 3) : null, uv = new Float32Array(count * 2);
+  for (let o = 0; o < count; o++) {
+    const si = idx ? idx[o] : o, x = pa[si * 3], y = pa[si * 3 + 1], z = pa[si * 3 + 2], o3 = o * 3;
+    if (affine) {
+      pos[o3] = diag ? e0 * x + e12 : e0 * x + e4 * y + e8 * z + e12; pos[o3 + 1] = diag ? e5 * y + e13 : e1 * x + e5 * y + e9 * z + e13; pos[o3 + 2] = diag ? e10 * z + e14 : e2 * x + e6 * y + e10 * z + e14;
+    } else {
+      const w = 1 / (e[3] * x + e[7] * y + e[11] * z + e[15]);
+      pos[o3] = (e0 * x + e4 * y + e8 * z + e12) * w; pos[o3 + 1] = (e1 * x + e5 * y + e9 * z + e13) * w; pos[o3 + 2] = (e2 * x + e6 * y + e10 * z + e14) * w;
+    }
+    if (na) {
+      const nx = na[si * 3], ny = na[si * 3 + 1], nz = na[si * 3 + 2]; let rx = nm[0] * nx + nm[3] * ny + nm[6] * nz, ry = nm[1] * nx + nm[4] * ny + nm[7] * nz, rz = nm[2] * nx + nm[5] * ny + nm[8] * nz;
+      const inv = 1 / (Math.sqrt(rx * rx + ry * ry + rz * rz) || 1); nor[o3] = rx * inv; nor[o3 + 1] = ry * inv; nor[o3 + 2] = rz * inv;
+    }
+    if (ua) { uv[o * 2] = ua[si * 2]; uv[o * 2 + 1] = ua[si * 2 + 1]; }
+  }
+  let N = nor, n = count;
+  if (!N) { const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.BufferAttribute(pos, 3)); t.computeVertexNormals(); N = t.attributes.normal.array; }
+  return finishPrune(pos, N, uv, n, prune, color);
+}
+function finishPrune(P, N, U, count, prune, color) {
+  let n = count;
+  if (prune !== null) {
+    const tris = count / 3, mask = new Uint8Array(tris); let kept = 0;
+    for (let v = 0, t = 0; v < count; v += 3, t++) {
+      const i = v * 3, ax = P[i], ay = P[i + 1], az = P[i + 2], bx = P[i + 3] - ax, by = P[i + 4] - ay, bz = P[i + 5] - az, cx = P[i + 6] - ax, cy = P[i + 7] - ay, cz = P[i + 8] - az;
+      const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx;
+      if (nz > 0 && nz > prune * Math.sqrt(nx * nx + ny * ny + nz * nz)) { mask[t] = 1; kept++; }
+    }
+    if (kept * 3 !== count) {
+      const np = new Float32Array(kept * 9), nn = new Float32Array(kept * 9), nu = new Float32Array(kept * 6);
+      for (let t = 0, k = 0; t < tris; t++) if (mask[t]) {
+        const i = t * 9, o = k * 9, j = t * 6, q = k * 6;
+        np[o] = P[i]; np[o + 1] = P[i + 1]; np[o + 2] = P[i + 2]; np[o + 3] = P[i + 3]; np[o + 4] = P[i + 4]; np[o + 5] = P[i + 5]; np[o + 6] = P[i + 6]; np[o + 7] = P[i + 7]; np[o + 8] = P[i + 8];
+        nn[o] = N[i]; nn[o + 1] = N[i + 1]; nn[o + 2] = N[i + 2]; nn[o + 3] = N[i + 3]; nn[o + 4] = N[i + 4]; nn[o + 5] = N[i + 5]; nn[o + 6] = N[i + 6]; nn[o + 7] = N[i + 7]; nn[o + 8] = N[i + 8];
+        nu[q] = U[j]; nu[q + 1] = U[j + 1]; nu[q + 2] = U[j + 2]; nu[q + 3] = U[j + 3]; nu[q + 4] = U[j + 4]; nu[q + 5] = U[j + 5];
+        k++;
+      }
+      P = np; N = nn; U = nu; n = kept * 3;
+    }
+  }
+  return cleanOut(P, N, U, n, color);
 }
 /** Геометрия меша в системе координат space. Экземпляры InstancedMesh запекаются в сетку. */
 function meshGeometryIn(meshObj, inv, color, prune = 0.06) {
   const rel = new THREE.Matrix4().copy(inv).multiply(meshObj.matrixWorld);
   if (meshObj.isInstancedMesh) {
-    const out = [], m = new THREE.Matrix4(), im = new THREE.Matrix4(), step = meshObj.count > 300 ? 3 : 1;
-    for (let i = 0; i < meshObj.count; i += step) { meshObj.getMatrixAt(i, im); m.multiplyMatrices(rel, im); out.push(cleanGeometry(meshObj.geometry.clone().applyMatrix4(m), color, prune)); }
+    const out = [], step = meshObj.count > 300 ? 3 : 1;
+    for (let i = 0; i < meshObj.count; i += step) { const m = new THREE.Matrix4(); meshObj.getMatrixAt(i, m); m.premultiply(rel); out.push(cleanGeometry(meshObj.geometry, m, color, prune)); }
     return out;
   }
-  return [cleanGeometry(meshObj.geometry.clone().applyMatrix4(rel), color, prune)];
+  return [cleanGeometry(meshObj.geometry, rel, color, prune)];
 }
 function mergeList(list) {
   if (!list.length) return null;
@@ -117,7 +215,6 @@ function mergeByMaterial(root, parent, prune = 0.06) {
   }
   return out;
 }
-
 /* ---------- шейдер ткани: низ отстаёт от верха, комок и потяг ---------- */
 const BEND_PARS = 'uniform float uT, uLump, uLag, uPull, uWind, uPhase;';
 const BEND_MAIN = `
@@ -151,7 +248,7 @@ function bendMaterial(base, uni, metal) {
 }
 
 /* ---------- стиральная машина ---------- */
-function buildWasher(parent, phone) {
+async function buildWasher(parent, phone) {
   const base = group(parent, phone ? 2.19 : 2.99, 0, 0);
   if (phone) base.scale.setScalar(0.78);
   shade(base, 0, 0, 5.547, 4.35, 0.65); shade(base, 0, 2.3, 2.7, 2.3, 0.5);
@@ -175,13 +272,16 @@ function buildWasher(parent, phone) {
     obj.scale.setScalar(0.004 + 0.013 * rnd()); obj.scale.y *= 0.7; obj.updateMatrix(); flecks.setMatrixAt(i, obj.matrix);
   }
   tmp.add(flecks);
+  await breath();
   // Барабан: тёмный диск, латунный обод и шесть невысоких рёбер, по которым видно вращение.
   const drum = group(body, 0, 1.534, 1.3), dt = new THREE.Group(); drum.add(dt);
   disk(dt, dark, 0, 0, -0.026, 1.082, 0.05);
   ring(dt, brass, 0, 0, 0.029, 1.076, 0.109);
   ring(dt, edge, 0, 0, 0.057, 0.937, 0.068);
   for (let i = 0; i < 6; i++) { const a = i / 6 * 2 * PI + 0.3; const b = box(dt, edge, Math.cos(a) * 0.61, Math.sin(a) * 0.61, 0.04, 0.38, 0.11, 0.07, 0.03); b.rotation.z = a; }
+  await breath();
   const drumMerged = mergeByMaterial(dt, drum); for (const m of drumMerged) m.castShadow = false; dt.removeFromParent();
+  await breath();
   // Дверца открыта влево, стекло прозрачное.
   const door = group(body, -1.119, 1.534, 1.49), dt2 = new THREE.Group(); door.add(dt2); door.rotation.y = -2.135;
   box(dt2, brass, 0, 0, 0, 0.208, 0.585, 0.213);
@@ -190,10 +290,12 @@ function buildWasher(parent, phone) {
   const glass = mat('#87b3b0', 0.35); Object.assign(glass, { transparent: true, opacity: 0.31, depthWrite: false });
   mesh(dt2, new THREE.SphereGeometry(1, 32, 20).scale(0.868, 0.868, 0.136), glass, 1.095, 0, 0).castShadow = false;
   mergeByMaterial(dt2, door, null); dt2.removeFromParent(); // дверца повёрнута, поэтому не отсекаем её по нормали
+  await breath();
   // Полотенца с поперечными складками и подшитым краем.
   // Сдвиг вперёд уводит волну от диска и рёбер барабана, а красное вынесено ещё дальше, чтобы соседи не прокалывали его каймой.
   const lift = 0.08;
   for (const [x, m, h, d] of [[-0.448, blue, 1.51, 0], [0.407, amber, 1.37, 0.03], [-0.04, red, 1.76, 0.49]]) {
+    await breath();
     const path = new THREE.CatmullRomCurve3([[x, h, 1.302 + lift], [x - 0.093, h - 0.072, 1.53 + d + lift], [x, 0.919, 1.706 + d + lift], [x - 0.063, 0.27 + d / 3, 1.861 + d + lift], [x + 0.083, 0.128 + d / 3, 2.194 + d + lift], [x + 0.159, 0.167, 2.65 + d + lift]].map((a) => new THREE.Vector3(...a)));
     const surface = (u, t) => {
       const q = path.getPointAt(t), dir = path.getTangentAt(t), wave = 0.073 * Math.cos(u * 3.5 * PI + t * 2) + 0.04 * Math.sin(7 * t + u * 5);
@@ -204,7 +306,9 @@ function buildWasher(parent, phone) {
     geo.computeVertexNormals(); mesh(tmp, geo, m);
     for (const t of [0.914, 0.952, 1]) { const pts = Array.from({ length: 25 }, (_, i) => surface(i / 24, t).toArray()); cord(tmp, t === 1 ? m : ivory, pts, t === 1 ? 0.035 : 0.018); }
   }
+  await breath();
   mergeByMaterial(tmp, body, null); tmp.removeFromParent(); // корпус качается: без отсечения, иначе нет боков и видно заднюю ножку
+  await breath();
   // Сложенное бельё лежит у дальнего столба: перед барабаном нужно место для фигурки.
   const folds = new THREE.Group(), fx = phone ? 5.72 : 7.05; base.add(folds); shade(base, fx, -0.15, 2.1, 1.6, 0.45);
   for (const [i, m] of [cream, mint, blue].entries()) { const fold = box(folds, m, fx + i * 0.061, 0.155 + i * 0.302, -0.15, 1.43, 0.304, 0.904, 0.145); fold.rotation.y = 0.1 - i * 0.143; }
@@ -240,9 +344,9 @@ function buildRope(parent, cfg, phone, z = 0.178) {
 }
 function isPegClip(o) { return o.isGroup && o.children.length === 3 && o.children.filter((c) => c.material === oak).length === 2 && o.children.some((c) => c.material === brass); }
 
-export function makeStack({ stage, phone = stage.phone, hero }) {
+export async function makeStack({ stage, phone = stage.phone, hero }) {
   const rnd = seeded(31), scene = new THREE.Scene(), root = new THREE.Group(), waits = [hero.ready]; scene.add(root);
-  const WIDE = stage.camera.aspect > 0.9;
+  const aspect0 = innerWidth / innerHeight, WIDE = aspect0 > 0.9;
   const LAY = WIDE ? {
     word: [5.49, 7.097, 7.79], hero: [8.32, 1.596, 1.273], drum: [4.66, 2.2],
     lines: [
@@ -280,15 +384,17 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     if (uprightTablet()) return tabletFrame({ at: [4.05, 6.3 - 0.325 * 12.25 + (12.25 / TAN15) * Math.sin(4 * PI / 180), 0.5 + (12.25 / TAN15) * Math.cos(4 * PI / 180)], to: [4.05, 6.3 - 0.325 * 12.25, 0.5], fov: 30 }, [55, 92, 316, 490], innerHeight - 304);
     return phone;
   }
-  const offX = WIDE ? 1.4 : -0.6, O = V(J[0] - offX, FELT_Y, J[2] - 5.5 - finalRel().at[2]); root.position.copy(O);
+  const offX = WIDE ? 1.4 : -0.6, O = V(J[0] - offX, FELT_Y, J[2] - 5.5 - finalRel(aspect0).at[2]); root.position.copy(O);
   const finalView = () => { const f = finalRel(); return { at: f.at.map((x, i) => x + O.getComponent(i)), to: f.to.map((x, i) => x + O.getComponent(i)), fov: f.fov }; };
 
+  await breath();
   scene.background = new THREE.Color('#0b6b4a'); scene.environment = stage.scene.environment; scene.environmentIntensity = 0.3;
   const lamp = new THREE.SpotLight('#ffe9d2', 4300, 0, phone ? 0.98 : 0.88, 0.75); lamp.position.set(-11, 21, phone ? 20 : 15).add(O); lamp.target.position.set(0.6, 1, phone ? 8 : 2.5).add(O); lamp.castShadow = true; lamp.shadow.mapSize.setScalar(phone ? 1024 : 2048); lamp.shadow.radius = phone ? 2.5 : 4.5; lamp.shadow.bias = -0.0002; lamp.shadow.normalBias = 0.03; lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60;
   const back = new THREE.DirectionalLight('#ffb9a0', 0.7); back.position.set(14, 9, -8).add(O); back.target.position.copy(O);
   const fill = new THREE.DirectionalLight('#fff0e4', 0.42); fill.position.set(9, 10, 22).add(O); fill.target.position.copy(O);
   scene.add(lamp, lamp.target, back, back.target, fill, fill.target);
 
+  await breath();
   { // Войлок пола без углов переходит в стену.
     const prof = [[60, 0], [30, 0], [12, 0], [2, 0]]; for (let i = 0; i <= 16; i++) { const a = i / 16 * PI / 2; prof.push([-2.2 - 5 * Math.sin(a), 5 - 5 * Math.cos(a)]); } prof.push([-7.2, 14], [-7.2, 40]);
     const g = new THREE.PlaneGeometry(1, 1, 1, prof.length - 1), P = g.attributes.position, U = g.attributes.uv, col = new Float32Array(prof.length * 6), cF = new THREE.Color('#0e7756'), cW = new THREE.Color('#0b6b4a'), c = new THREE.Color(); let s = 0;
@@ -300,19 +406,24 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     const floor = mesh(root, g, felt('#ffffff', 0.45, { vertexColors: true, side: THREE.DoubleSide })); floor.castShadow = false; floor.receiveShadow = true;
   }
 
+  await breath();
   const main = new THREE.Group(); root.add(main);
-  const washer = buildWasher(main, !WIDE);
+  const washer = await buildWasher(main, !WIDE);
+  await breath();
   const word = new THREE.Group(); main.add(word);
   {
     const tmp = new THREE.Group(); word.add(tmp);
     if (lang === 'ru') ruFelt(tmp, 'Stack', cream, LAY.word[0], LAY.word[1], -3.61, LAY.word[2], 2.22, threadGreen);
     else feltWord(tmp, 'Stack', cream, LAY.word[0], LAY.word[1], -3.61, LAY.word[2], 2.22, threadGreen);
+    await breath();
     for (const m of mergeByMaterial(tmp, word)) m.castShadow = false; tmp.removeFromParent();
   }
 
   /* ---------- верёвки, столбы и вещи ---------- */
+  await breath();
   const lines = [], posts = new Set();
   for (const cfg of LAY.lines) {
+    await breath();
     const line = buildRope(main, cfg, !WIDE); lines.push(line);
     const postTmp = new THREE.Group(); main.add(postTmp);
     for (const x of [line.left, line.right]) {
@@ -324,6 +435,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
       cyl(postTmp, oak, x, 0.073, -0.019, 0.272, 0.146);
     }
     mergeByMaterial(postTmp, main); postTmp.removeFromParent();
+    await breath();
   }
   for (const line of lines) line.initCount = line.srcItems.filter(([name]) => INITIAL.has(ITEM_NAMES.indexOf(name))).length;
   const items = ITEM_NAMES.map((name, idx) => ({
@@ -332,13 +444,15 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     px: [0, 0], flags: {}, state: INITIAL.has(idx) ? 'hung' : 'pending',
   }));
   for (const line of lines) for (const [name, x, w] of line.srcItems) {
+    await breath();
     const it = items[ITEM_NAMES.indexOf(name)], s = Math.min(1.2, w / GARMENT_WIDTHS[name]);
     it.line = line; it.x = x; it.w = w; it.s = s; line.items.push(it);
     const anchor = it.anchor; anchor.position.set(x, 0, 0.23); main.add(anchor);
     const uni = { uT: { value: 0 }, uLump: { value: it.isInitial ? 0 : 1 }, uLag: { value: 0 }, uPull: { value: 0 }, uWind: { value: 1 }, uPhase: { value: 0.7 + it.idx * 1.37 } };
     it.uni = uni; anchor.userData.uni = uni;
-    garment(anchor, name, colors[name], 0, 0, w, 0);
+    await garment(anchor, name, colors[name], 0, 0, w, 0);
     const g = anchor.children[anchor.children.length - 1]; g.position.z = 0; it.g = g;
+    await breath();
     anchor.updateWorldMatrix(true, true);
     const invG = new THREE.Matrix4().copy(g.matrixWorld).invert(), clips = g.children.filter(isPegClip);
     if (clips.length === 1) { // у шапки одна прищепка в макете; для пары раздвигаем их симметрично
@@ -380,17 +494,18 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     if (oakParts.length) { const om = new THREE.Mesh(mergeList(oakParts), oak); om.castShadow = false; om.receiveShadow = true; g.add(om); }
     const sg0 = SAG0 * (1 + WEIGHT * line.initCount);
     it.homeY0 = line.yAt(x, sg0); it.sagInit = sg0; it.tilt = (line.yAt(x + 0.1, sg0) - line.yAt(x - 0.1, sg0)) * 5; g.rotation.z = it.tilt;
+    await breath();
   }
 
   /* ---------- фигурка ---------- */
   const HEAD_Y = 1.39 * HERO.s, heroHome = [HERO.x, 0, HERO.z];
-  hero.root.scale.setScalar(HERO.s); hero.lag = 0; // голова поворачивается плавно, без мелкой тряски от рывков корпуса
 
   /* ---------- пелена и состояние ---------- */
   const vc = [0.05, 0.41, 0.29];
   const veilMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { uC: { value: new THREE.Vector3(...vc) }, uK: { value: 0 } }, vertexShader: 'void main() { gl_Position = vec4(position.xy * 2., 0., 1.); }', fragmentShader: 'uniform vec3 uC; uniform float uK; void main() { gl_FragColor = vec4(uC, uK); }' });
   const veils = [scene, stage.scene].map((s) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), veilMat); m.frustumCulled = false; m.renderOrder = 999; m.visible = false; s.add(m); return m; });
-  const cam = still(flat(stage.view('board'))), saved = { parent: null, p: V(), q: new THREE.Quaternion(), s: V(1, 1, 1) };
+  const cam = still([0, 0, 0, 0, 0, 0, 38]), saved = { parent: null, p: V(), q: new THREE.Quaternion(), s: V(1, 1, 1) };
+  let camReady = false;
   let mode = 'board', path = null, pt = 0, joint = -1, done = null, visitT = 0, T = 0, visits = 0, veil = 0, freshSwap = true;
   let act = null, nextAct = 0, nextAt = ACT_START, idle = null, idleCount = -1, idleNext = Infinity;
   const t1 = V(), t3 = V(), t4 = V(), probeP = V(), probeQ = new THREE.Quaternion();
@@ -439,12 +554,14 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
       it.state = 'pending'; it.lump.set(1); it.uni.uLump.value = 1; it.anchor.visible = false; it.anchor.position.set(it.x, it.homeY0, 0.23);       for (const p of it.pegs) { p.scale.set(0); p.clip.scale.setScalar(0.001); p.clip.visible = false; }
     }
   }
-  function resetVisit() {
+  /** Вещи и верёвки как в начале визита. Фигурку не трогает: при сборке мира она занята на поле или в другом мире. */
+  function resetThings() {
     act = null; nextAct = 0; nextAt = ACT_START; idle = null; idleCount = -1; idleNext = Infinity; visitT = 0;
-    resetPose(); setHeroAtHome(); heroHit.set(0); hero.squash(0); hero.still();
+    resetPose(); heroHit.set(0);
     for (const line of lines) { line.countS.set(line.initCount); line.extra.set(0); line.load = 0; line.sagCur = line.sagAt(); line.update(line.sagCur); }
     for (const it of items) resetItem(it);
   }
+  function resetVisit() { resetThings(); setHeroAtHome(); hero.squash(0); hero.still(); }
   function hangInstantly(it) {
     it.state = 'hung'; it.flags = {};
     it.anchor.visible = true; it.anchor.position.set(it.x, it.homeY0, 0.23); it.anchor.rotation.set(0, 0, 0);
@@ -461,8 +578,9 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   function swap(inside) {
     if (inside === api.active) return; api.active = inside;
     if (inside) {
+      if (!camReady) { Object.assign(cam, still(flat(stage.view('board')))); camReady = true; }
       saved.parent = hero.root.parent; saved.p.copy(hero.root.position); saved.q.copy(hero.root.quaternion); saved.s.copy(hero.root.scale);
-      root.add(hero.root); setHeroAtHome(); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s); hero.look(0, -0.08, 0.4);
+      root.add(hero.root); setHeroAtHome(); hero.root.quaternion.identity(); hero.root.scale.setScalar(HERO.s); hero.lag = 0; hero.look(0, -0.08, 0.4); // голова поворачивается плавно, без мелкой тряски от рывков корпуса
       if (freshSwap) resetVisit();
       if (!warming) sfx.play('R12', { gain: 0.4, rate: 0.95 });
       hero.root.updateMatrixWorld(true); hero.still(); if (hero.arms.grow.x < 0.01) hero.arms.show(0.6);
@@ -483,7 +601,7 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
   const boardHero = () => hero.root.parent === root ? saved : { p: hero.root.position };
   function enter({ from } = {}) {
     if (mode === 'in' || mode === 'enter') return Promise.resolve(mode === 'in');
-    settle(false); if (mode === 'board') Object.assign(cam, still(flat(from ?? stage.view('board'))));
+    settle(false); if (mode === 'board') { Object.assign(cam, still(flat(from ?? stage.view('board')))); camReady = true; }
     const fresh = mode === 'board', quick = visits > 0; mode = 'enter'; const f = finalView();
     if (api.active) { hero.arms.show(0.5); return go([{ t: 1.25, p: flat(f) }], -1); }
     const h = boardHero().p, k = quick || !fresh ? 0.74 : phone ? 1.04 : 1, s = hero.root.scale.x; visits++; freshSwap = fresh;
@@ -710,5 +828,5 @@ export function makeStack({ stage, phone = stage.phone, hero }) {
     },
     debug: { O, J, items, lines, washer, word, heroHome, final: finalView, view: finalRel, reach, pose, get visitT() { return visitT; }, get act() { return act; }, get idle() { return idle; }, get walk() { return walk; }, resetVisit, finishEnterState, get cam() { return cam; } },
   };
-  api.ready = Promise.all(waits); resetVisit(); return api;
+  api.ready = Promise.all(waits); resetThings(); return api;
 }

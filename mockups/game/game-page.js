@@ -10,14 +10,8 @@ import { makeDice } from './dice.js';
 import { makeHero } from './hero.js';
 import { makeBoard } from './board.js';
 import { makePlay, makeSheet } from './play.js';
-import { makePrepka } from './prepka.js';
-import { makeRemotable } from './remotable.js';
-import { makeNasluh } from './nasluh.js';
-import { makeStack } from './stack.js';
-import { makeNight } from './night.js';
-import { makeBishkek } from './bishkek.js';
-import { makeKitchen } from './kitchen.js';
-import { makePost } from './post.js';
+import { makeWorlds, NAMES, compiled, within } from './worlds.js';
+import { pace } from './breath.js';
 import { makeUI } from './ui.js';
 import { t } from './lang.js';
 import { makePetting } from './touch.js';
@@ -55,6 +49,8 @@ const KEY_POKES = {
 const keyPokes = (id) => (KEY_POKES[id] || []).map((a) => ({ names: a.names, label: t(a.label) }));
 
 // Экран загрузки живёт в самой странице (tools/game/loader.html). На страницах отдельных частей его нет.
+// На сайте миры, физика и звуки приходят по ходу игры. Страница с диска готовит всё сразу, как и адрес с ?all.
+const lazy = typeof NT_SITE !== 'undefined' && NT_SITE && !new URLSearchParams(location.search).has('all');
 const load = window.ntLoad ?? Object.assign(async () => {}, { done() {}, fail(e) { throw e; } });
 
 async function main() {
@@ -63,14 +59,21 @@ const V = (x, y, z) => new THREE.Vector3(x, y, z), calm = matchMedia('(prefers-r
 let quiet = 0; // в спокойном режиме время мира идёт только после ввода: 2,5 с на нажатие, 0,6 с на прицеливание
 const wake = (sec) => { if (calm) quiet = Math.max(quiet, sec); };
 const canvas = document.querySelector('canvas'), stage = makeStage(canvas), { scene, camera, phone } = stage;
+let fit = () => stage.size(); addEventListener('resize', () => fit()); // телефон могут повернуть ещё во время загрузки
 const ui = makeUI({}), music = makeMusic({ base: location.pathname.includes('/parts/') ? '../music/' : 'music/' });
 ui.setGo(Object.entries(islands).map(([id, v]) => ({ id, label: `${t('Go to')} ${t(v.title)}` })));
 const [hands, dice, hero, board] = await Promise.all([makeHands({ stage, phone }), makeDice({ stage, phone }), makeHero({ stage, phone }), makeBoard({ stage, phone })]);
+hero.lag = 0; // голова поворачивается плавно, без мелкой тряски от прыжков фигурки; миры собираются позже и этого не меняют
 await load(0.56);
 const box = await makeBox({ stage, phone }); await load(0.6, 'cat'); const play = await makePlay({ stage, phone, hands, dice, hero });
 { const p = board.poke; board.poke = (name) => { if (calm) wake(2.5); return p(name); }; }
-const MAKE = { prepka: makePrepka, remotable: makeRemotable, nasluh: makeNasluh, stack: makeStack, night: makeNight, bishkek: makeBishkek, chore: makeKitchen, finish: makePost }, worlds = {};
 let world = null; // мир, в котором идёт сцена; null на поле
+// Спокойный режим считает вводом нажатия и poke в текущем мире, а point() — движение мыши для фонарика.
+const atlas = makeWorlds({ stage, hero, free: () => !world, made(id, w) {
+  const pk = w.poke; w.poke = (name, x) => { if (calm && world === w) wake(2.5); return pk(name, x); };
+  if (w.point) { const pt = w.point; w.point = (x, y) => { if (calm && world === w) wake(0.6); return pt(x, y); }; }
+  if (id === 'night') w.oncatch = (n) => ui.setNote(n < 3 ? `${n} ${t('of 3 bugs caught.')}` : t('All three caught. Good night.'));
+} }), worlds = atlas.done;
 const inWorld = () => !!world && world.mode !== 'board', drawn = () => !!world?.active;
 const cat = makeCat({ shells: phone ? 14 : 30 }); cat.root.scale.setScalar(3.4);
 const petting = makePetting({ hands, cat }), sheet = makeSheet({ stage, hands, sheet: board.props.rules, calm });
@@ -87,13 +90,8 @@ const heroBox = { x0: 0, x1: 0, z0: 0, z1: 0, top: 0 }; { const s = board.solid(
 play.place(0); hands.right.park(); hands.left.park(); dice.rest([5, 3]); cat.place(9.5, -8.6, -33, 0); ui.setScreen('box');
 stage.renderer.domElement.style.touchAction = 'none';
 /** Рисует сцену один раз со всеми скрытыми вещами: шейдеры и геометрия готовы заранее, в игре нет задержек. */
-const heat = async (sc) => { const was = []; sc.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); await stage.renderer.compileAsync(sc, camera); await load(0); stage.renderer.render(sc, camera); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } };
-const names = Object.keys(MAKE); for (const [i, id] of names.entries()) { await load(0.62 + 0.32 * i / names.length, 'sew'); const w = worlds[id] = MAKE[id]({ stage, phone, hero }); await load(0); await w.warm(); w.root.add(hero.root); await heat(w.scene); scene.add(hero.root); }
-// Спокойный режим считает вводом нажатия и poke в текущем мире, а point() — движение мыши для фонарика.
-for (const w of Object.values(worlds)) {
-  const pk = w.poke; w.poke = (name, x) => { if (calm && world === w) wake(2.5); return pk(name, x); };
-  if (w.point) { const pt = w.point; w.point = (x, y) => { if (calm && world === w) wake(0.6); return pt(x, y); }; }
-}
+const heat = async (sc) => { const was = []; sc.traverse((o) => { was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; }); await compiled([...stage.renderer.compile(sc, camera)].map((m) => stage.renderer.properties.get(m).currentProgram)); await load(0); stage.renderer.render(sc, camera); for (const [o, v, f] of was) { o.visible = v; o.frustumCulled = f; } };
+if (!lazy) { for (const [i, id] of NAMES.entries()) { await load(0.62 + 0.32 * i / NAMES.length, 'sew'); await atlas.need(id, false); } await dice.load(); }
 await load(0.95, 'set'); await heat(scene); hands.right.park(); hands.left.park(); tableOn(false); // все шейдеры собраны до начала игры
 
 // ---- камера: её целиком ведёт текущая сцена, сверху только слабый сдвиг за курсором
@@ -107,7 +105,7 @@ function cameraStep(dt) {
 
 // ---- ход игры
 box.onCover = (past) => { tableOn(past); if (past) { play.place(0); board.appear(); } };
-let hurry = calm, turn = 0;
+let hurry = calm, turn = 0, waiting = 0;
 /** Доводит до конца всё, что сейчас движется. */
 const settle = () => sfx.skip(() => { box.finish(); play.finish(); board.finish(); world?.finish(); sheet.finish(); dice.finish(); });
 /** Запускает действие; если зритель попросил пропустить ход, сразу доводит его до конца. */
@@ -116,32 +114,36 @@ const skip = () => { if (at === 'sheet') return putBack(); hurry = true; settle(
 const free4 = () => { hurry = calm; setBusy(false); };
 async function start() {
   if (at !== 'box' || busy) return; setBusy(true);
-  await run(() => box.open(hands)); at = 'board'; ui.setScreen('board'); free4(); catEnter();
+  await run(() => box.open(hands)); at = 'board'; ui.setScreen('board'); free4(); guess(); catEnter();
 }
+/** Ждёт то, что ещё не готово. Подготовка в это время идёт крупными кусками: на столе ничего не движется, кроме кота. */
+const until = async (p) => { waiting++; const late = setTimeout(() => ui.say(t('One moment, still sewing.')), 400); try { return await p; } catch (e) { console.warn(e); return null; } finally { clearTimeout(late); waiting--; } };
+/** Заранее собирает миры, куда вероятнее всего приведёт следующий бросок. */
+const guess = () => { if (!lazy) return; const odds = {}; for (let n = 2; n <= 12; n++) { const id = cells[(play.cell + n) % COUNT].island; if (atlas.has(id)) odds[id] = (odds[id] ?? 0) + 6 - Math.abs(7 - n); } atlas.guess(Object.keys(odds).sort((a, b) => odds[b] - odds[a]).slice(0, 2)); };
 const split = (n) => { const a = clamp(1 + Math.floor(rnd() * 6), Math.max(1, n - 6), Math.min(6, n - 1)); return [a, n - a]; };
 const things = (id) => { const v = islands[id]; return board.names.filter((n) => { const p = board.props[n].position; return !/^(tree|spool|rules)/.test(n) && Math.hypot((p.x - v.x) / v.rx, (p.z - v.z) / v.rz) < 1.25; }); };
 async function travel(target, values) {
-  if (at !== 'board' || busy) return; const my = ++turn; setBusy(true); board.hover(null); petting.drop();
-  if (values) { await run(() => play.throwDice(values)); ui.roll(values); }
+  if (at !== 'board' || busy) return; const my = ++turn; setBusy(true); board.hover(null); petting.drop(); const id = cells[target].island;
+  if (atlas.has(id)) atlas.need(id).catch(() => {});
+  if (values) { if (dice.loaded || await until(within(dice.load().then(() => true), 'физика'))) await run(() => play.throwDice(values)); ui.roll(values); }
   if (target !== play.cell) await run(() => play.moveTo(target));
-  const id = cells[target].island;
+  if (atlas.has(id) && !worlds[id]) { await until(atlas.need(id)); if (turn !== my) return; }
   if (worlds[id]) {
     world = worlds[id]; at = 'inside'; panel = id; ui.setPokes(keyPokes(id)); music.scene(id); ui.setDiving(true); const inside = run(() => world.enter({ from: shot }));
     await inside; if (turn !== my) return;
   } else if (id) { for (const n of things(id)) board.poke(n); ui.say(`${t('You landed on')} ${t(islands[id].title)}.`); }
   else ui.say(t('An empty space. Roll again.'));
-  free4();
+  free4(); guess();
 }
 const roll = () => { const v = [die(), die()]; return travel((play.cell + v[0] + v[1]) % COUNT, v); };
 const go = (id) => { const t = islands[id].cell, n = t - play.cell; return travel(t, n >= 2 && n <= 12 ? split(n) : null); };
 let panel = null; // карточка проекта ждёт, пока камера окажется внутри
 async function leave() {
   if (at !== 'inside') return; const my = ++turn; panel = null; ui.closeProject(); ui.setPokes(null); music.scene('board'); at = 'out'; setBusy(true);
-  await run(() => world.exit({ to: stage.view('board') })); if (turn !== my) return; world = null; at = 'board'; ui.setScreen('board'); free4();
+  await run(() => world.exit({ to: stage.view('board') })); if (turn !== my) return; world = null; at = 'board'; ui.setScreen('board'); free4(); guess();
 }
 ui.on('start', start); ui.on('roll', roll); ui.on('go', (id) => go(id.replace('-', ''))); ui.on('skip', skip); ui.on('exit', leave); ui.on('sound', (on) => { if (typeof on !== 'boolean' || on !== music.on) music.toggle(); if (music.on) sfx.enable(); else sfx.disable(); });
 document.addEventListener('visibilitychange', () => sfx.hidden(document.hidden)); ui.on('again', async () => { await leave(); travel(0); });
-worlds.night.oncatch = (n) => ui.setNote(n < 3 ? `${n} ${t('of 3 bugs caught.')}` : t('All three caught. Good night.'));
 
 // ---- листок правил: руки подносят его к глазам, нажатие или Escape кладёт обратно
 async function readRules() {
@@ -211,17 +213,21 @@ function step(dt) {
     const moving = box.busy || play.busy || (sheet.out && !sheet.read) || (world && (world.mode === 'enter' || world.mode === 'exit'));
     if (!quiet && !moving) adt = 0;
   }
-  box.update(adt); const table = !drawn(); if (table) play.update(adt); petting.update(adt); sheet.update(adt); hands.update(adt); dice.update(adt); if (table) { board.update(adt); catStep(adt); board.nudge(catStep.tailPts, adt); } (world ?? worlds.prepka).update(adt);
+  box.update(adt); const table = !drawn(); if (table) play.update(adt); petting.update(adt); sheet.update(adt); hands.update(adt); dice.update(adt); if (table) { board.update(adt); catStep(adt); board.nudge(catStep.tailPts, adt); } (world ?? hero).update(adt);
   if (panel && drawn()) { ui.openProject(panel); panel = null; } cameraStep(dt);
 }
 const render = () => stage.renderer.render(drawn() ? world.scene : scene, camera);
 stage.render = render;
-addEventListener('resize', () => { stage.size(); for (const w of Object.values(worlds)) w.resize(); sheet.resize(); });
+fit = () => { stage.size(); for (const w of Object.values(worlds)) w.resize(); sheet.resize(); }; fit();
 const probes = () => ({ ...sheet.probes(), левая: hands.left.grip.getWorldPosition(V(0, 0, 0)).toArray(), камера: camera.position.toArray(), фигурка: hero.root.getWorldPosition(V(0, 0, 0)).toArray(), кот: cat.root.position.toArray(), рука: hands.right.grip.getWorldPosition(V(0, 0, 0)).toArray(), крышка: box.lid.getWorldPosition(V(0, 0, 0)).toArray() });
-window.game = { sfx, stage, cat, hands, box, dice, hero, board, play, worlds, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };
+window.game = { sfx, stage, cat, hands, box, dice, hero, board, play, worlds, need: atlas.need, atlas, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };
 const jump = (cell) => { box.open(hands); settle(); at = 'board'; ui.setScreen('board'); play.place(cell); cat.place(11, TOP, LANE, 0); cat.pose('sit'); };
 window.part = { stage, step, probes, render, scenes: { pet: { dur: 7, start: () => { jump(0); petCat(); } }, petLie: { dur: 7, start: () => { jump(0); cat.pose('lie'); cat.finish(); petCat(); } }, sheet: { dur: 7, start: () => { jump(0); readRules().then(() => { window.part.after = 0.9; }); } }, open: { dur: 7, start }, roll: { dur: 9, start: () => { jump(0); travel(5, [2, 3]); } }, toPrepka: { dur: 12, start: () => { jump(0); go('prepka'); } }, out: { dur: 4, start: () => { jump(islands.prepka.cell); world = worlds.prepka; world.enter({}); world.finish(); at = 'inside'; leave(); } } } };
-if (!new URLSearchParams(location.search).has('debug')) { let last = performance.now(); stage.renderer.setAnimationLoop((t) => { const dt = Math.min(0.05, Math.max(0, (t - last) / 1000)); last = t; step(dt); render(); }); }
-document.body.classList.add('ready'); load.done();
+if (!new URLSearchParams(location.search).has('debug')) { let last = performance.now(), frameCost = 5, frameGap = 16.7; stage.renderer.setAnimationLoop((t) => {
+  const gap = t - last, dt = Math.min(0.05, Math.max(0, gap / 1000)), from = performance.now(); last = t; step(dt); render();
+  if (!lazy) return; // подготовке миров остаётся то время кадра, которое не заняла игра
+  const cost = performance.now() - from; frameCost += (cost - frameCost) * 0.1; if (gap > 4 && gap < 60) frameGap += (gap - frameGap) * 0.05; pace.budget = waiting ? 30 : clamp(frameGap - frameCost - 3, 4, 12);
+}); }
+document.body.classList.add('ready'); load.done(); if (lazy) dice.load().catch(() => {}).then(guess); // первый бросок возможен через несколько секунд
 }
 main().catch(load.fail);

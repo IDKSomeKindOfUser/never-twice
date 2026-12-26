@@ -20,7 +20,8 @@ hero.root.scale.setScalar(1.2); scene.add(hero.root);
 /** Фигурка встаёт на клетку острова, как в игре перед влётом. */
 const home = (id = 'bishkek') => { const p = cells[islands[id].cell].pos; if (hero.root.parent !== scene) scene.add(hero.root); hero.root.position.set(p.x, 0.22, p.z); hero.root.quaternion.identity(); hero.root.scale.setScalar(1.2); hero.still(); };
 
-const w = makeBishkek({ stage, phone, hero });
+(async () => {
+const w = await makeBishkek({ stage, phone, hero });
 stage.render = () => w.render();
 
 let clock = 0, plan = [];
@@ -64,3 +65,4 @@ stage.renderer.domElement.addEventListener('pointerdown', (e) => { const x = e.c
 const nav = document.querySelector('nav'); if (!new URLSearchParams(location.search).has('debug')) { nav.replaceChildren(); for (const [n, f] of [['Войти', () => { home(); w.enter(); }], ['Выйти', () => w.exit()]]) { const b = document.createElement('button'); b.textContent = n; b.onclick = f; nav.append(b); } }
 Object.assign(window.part, { world: w, hero, THREE, home, cells, islands });
 window.part.ready = w.warm();
+})();

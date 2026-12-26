@@ -2,9 +2,10 @@
 // Оси как в scene.py: x вправо, y вверх, z к зрителю. Один кубик — группа с физической позой,
 // внутри неё видимая часть с постоянным доворотом из 24 поворотов куба, чтобы сверху легло нужное число.
 import * as THREE from 'three';
-import RAPIER from '@dimforge/rapier3d-compat';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { sfx } from './sound.js';
+import { breath } from './breath.js';
+import { loadRapier } from './rapier.js';
 
 export const HALF = 0.825, TOP = -0.4, BOARD_TOP = 0.2, GRAVITY = 170, H = 1 / 240;
 const ROUND = 0.23, CORE = HALF - ROUND;
@@ -118,7 +119,6 @@ function blobTexture(size) {
 }
 
 export async function makeDice({ phone = false, seed = 1 } = {}) {
-  await RAPIER.init();
   const root = new THREE.Group(), dice = [];
 
   // --- Видимая часть: скруглённый кубик цвета слоновой кости и вдавленные красные точки.
@@ -146,17 +146,24 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   const blobGeo = new THREE.PlaneGeometry(2.9, 2.9); blobGeo.rotateX(-Math.PI / 2);
   const blobs = [0, 1].map(() => { const m = new THREE.Mesh(blobGeo, blobMat.clone()); m.renderOrder = 1; root.add(m); return m; });
 
-  // --- Физика: стол, поле и два кубика.
-  const world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
-  world.timestep = H / SUB;
-  const fixed = world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
-  world.createCollider(RAPIER.ColliderDesc.cuboid(60, 1, 60).setTranslation(0, TOP - 1, 0).setFriction(FRICTION).setRestitution(RESTITUTION), fixed);
-  world.createCollider(RAPIER.ColliderDesc.cuboid((BOARD.x1 - BOARD.x0) / 2, (BOARD_TOP - TOP) / 2, (BOARD.z1 - BOARD.z0) / 2).setTranslation(0, (BOARD_TOP + TOP) / 2, (BOARD.z0 + BOARD.z1) / 2).setFriction(0.6).setRestitution(0.28), fixed);
-  const bodies = [];
-  const colDesc = () => RAPIER.ColliderDesc.roundCuboid(CORE, CORE, CORE, ROUND).setDensity(1).setFriction(FRICTION).setRestitution(RESTITUTION);
-  for (let i = 0; i < 2; i++) {
-    const b = world.createRigidBody(RAPIER.RigidBodyDesc.dynamic().setTranslation(REST[i].x, TOP + HALF, REST[i].z).setCanSleep(false).setLinearDamping(LIN_DAMP).setAngularDamping(ANG_DAMP).setSoftCcdPrediction(SOFT_CCD));
-    bodies.push(b); world.createCollider(colDesc(), b);
+  // --- Физика: движок, стол, поле и два кубика создаются в load(), когда кубики уже видны.
+  let R = null, world = null, bodies = null, loaded = false, loading = null;
+  function createWorld() {
+    world = new R.World({ x: 0, y: -GRAVITY, z: 0 });
+    world.timestep = H / SUB;
+    const fixed = world.createRigidBody(R.RigidBodyDesc.fixed());
+    world.createCollider(R.ColliderDesc.cuboid(60, 1, 60).setTranslation(0, TOP - 1, 0).setFriction(FRICTION).setRestitution(RESTITUTION), fixed);
+    world.createCollider(R.ColliderDesc.cuboid((BOARD.x1 - BOARD.x0) / 2, (BOARD_TOP - TOP) / 2, (BOARD.z1 - BOARD.z0) / 2).setTranslation(0, (BOARD_TOP + TOP) / 2, (BOARD.z0 + BOARD.z1) / 2).setFriction(0.6).setRestitution(0.28), fixed);
+    bodies = [];
+    const colDesc = () => R.ColliderDesc.roundCuboid(CORE, CORE, CORE, ROUND).setDensity(1).setFriction(FRICTION).setRestitution(RESTITUTION);
+    for (let i = 0; i < 2; i++) {
+      const b = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(REST[i].x, TOP + HALF, REST[i].z).setCanSleep(false).setLinearDamping(LIN_DAMP).setAngularDamping(ANG_DAMP).setSoftCcdPrediction(SOFT_CCD));
+      bodies.push(b); world.createCollider(colDesc(), b);
+    }
+  }
+  /** Тела берут позы, которые видимые кубики занимают сейчас: до load() их двигали только rest и hold. */
+  function syncBodies() {
+    for (let i = 0; i < 2; i++) { const b = bodies[i]; b.setBodyType(R.RigidBodyType.KinematicPositionBased, true); b.setTranslation(dice[i].position, true); b.setRotation(dice[i].quaternion, true); }
   }
 
   // --- Запись броска: позы обоих тел на каждом шаге 1/240 с.
@@ -164,13 +171,14 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   const recQ = [new Float32Array((MAX_STEPS + 1) * 4), new Float32Array((MAX_STEPS + 1) * 4)];
   let mode = 'rest', frames = 0, dur = 0, playT = 0, pending = null, resolvePlay = null;
   let impacts = [], impactAt = 0; const r16 = [];
-  let acceptedOk = true, acceptedTries = 1, attemptLimit = ATTEMPTS;
+  let acceptedOk = true, acceptedTries = 1; const attemptLimit = ATTEMPTS;
   const flatEnd = [new THREE.Quaternion(), new THREE.Quaternion()], deltaEnd = [new THREE.Quaternion(), new THREE.Quaternion()];
   const _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _p = new THREE.Vector3(), _p2 = new THREE.Vector3();
 
   function setBody(b, p, q) { b.setTranslation({ x: p[0], y: p[1], z: p[2] }, false); b.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, false); }
   function toKinematic(i, p, q) {
-    const b = bodies[i]; b.setBodyType(RAPIER.RigidBodyType.KinematicPositionBased, true);
+    if (!loaded) return; // до готовности физики тела не трогаем: load() сам возьмёт текущие позы кубиков
+    const b = bodies[i]; b.setBodyType(R.RigidBodyType.KinematicPositionBased, true);
     b.setTranslation({ x: p[0], y: p[1], z: p[2] }, true); b.setRotation({ x: q[0], y: q[1], z: q[2], w: q[3] }, true);
   }
   function writeRec(i, at) {
@@ -190,7 +198,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
     if (!(satGap(att.pos[0], att.quat[0], att.pos[1], att.quat[1]) >= 0.2)) return { ok: false, reason: 'старт внахлёст', idx: 0 };
     for (let i = 0; i < 2; i++) {
       const b = bodies[i];
-      b.setBodyType(RAPIER.RigidBodyType.Dynamic, false);
+      b.setBodyType(R.RigidBodyType.Dynamic, false);
       setBody(b, att.pos[i], att.quat[i]);
       b.setLinvel({ x: att.vel[i][0], y: att.vel[i][1], z: att.vel[i][2] }, false);
       b.setAngvel({ x: att.spin[i][0], y: att.spin[i][1], z: att.spin[i][2] }, false);
@@ -240,10 +248,12 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
     return p;
   }
 
+  function needPhysics() { if (!loaded) throw new Error('Кубики: физика ещё не загружена, сначала дождитесь await dice.load()'); }
+
   // Ни один вариант не подошёл — остаётся запись последней попытки, чтобы модуль не был пуст.
-  function* attempts(base) {
+  function* attempts(base, limit = attemptLimit) {
     let acc = base, res = null, k = 0;
-    for (k = 0; k < attemptLimit; k++) {
+    for (k = 0; k < limit; k++) {
       acc = k === 0 ? base : vary(base, k);
       res = yield* simulate(acc);
       if (res.ok) break;
@@ -253,8 +263,8 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
   }
   let search = null;
   /** Расчёт заранее, по кусочку за кадр: begin(plan), потом think() каждый кадр, в конце prepare(values, plan) с тем же plan. */
-  function begin(plan) { if (mode === 'play') endPlayback(); search = { plan, run: attempts(clonePlan(plan)), out: null }; const run = search.run, me = search; search.run = { next: () => (me.out ??= ((o) => (o.done ? o : null))(run.next())) ?? { done: false } }; }
-  function think() { search?.run.next(); }
+  function begin(plan) { needPhysics(); if (mode === 'play') endPlayback(); search = { plan, run: attempts(clonePlan(plan)), out: null }; const run = search.run, me = search; search.run = { next: () => (me.out ??= ((o) => (o.done ? o : null))(run.next())) ?? { done: false } }; }
+  function think() { needPhysics(); search?.run.next(); }
 
   /** Контакты из записи: скачки скорости тел и сближение кубиков (после prepare, до выпуска). */
   function scanImpacts(last) {
@@ -314,6 +324,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
 
   /** Подготовка броска: считаем весь полёт наперёд, подбираем доворот и при нужде — вариант скоростей. */
   function prepare(values, plan) {
+    needPhysics();
     if (mode === 'play') endPlayback();
     if (!Array.isArray(values) || values.length < 2) throw new Error('нужны два значения');
     const job = search && (!plan || plan === search.plan) ? search.run : attempts(clonePlan(plan)); search = null;
@@ -411,6 +422,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
 
   /** Запуск записи броска: интерполяция между шагами 1/240 с; промис отдаёт итоговые числа сверху. */
   function release() {
+    needPhysics();
     if (mode === 'play' && pending) return pending;
     if (!frames) return Promise.resolve(topValues());
     mode = 'play'; playT = 0; impactAt = 0; r16.length = 0; applyPose(0);
@@ -431,20 +443,40 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
     shadows();
   }
 
-  // Прогрев при загрузке: первый расчёт компилируется дольше 60 мс, поэтому один длинный пробный
-  // полёт считается здесь, пока страница ещё не показывает кубики. Позы и запись после него сбрасываются.
+  // Прогрев в load(): первый расчёт компилируется дольше 60 мс, поэтому один длинный пробный полёт
+  // считается здесь, пока кубики стоят или их поднимает рука. Видимые кубики, режим, звук и запись он не трогает.
   const warm = {
     pos: [V3(15, 7, 13), V3(17, 7.9, 12.3)], quat: [new THREE.Quaternion(-0.41, 0.76, 0.02, 0.51).normalize(), new THREE.Quaternion(0.68, 0.51, 0.15, 0.5).normalize()],
     vel: [V3(0, 22, 0), V3(0, 22, 0)], spin: [V3(6, 2, 4), V3(-5, 3, 2)],
   };
-  attemptLimit = 1;
-  prepare([1, 6], warm);
-  attemptLimit = ATTEMPTS; frames = 0; dur = 0; playT = 0; mode = 'rest';
+  async function warmUp() {
+    const job = attempts(clonePlan(warm), 1); let out;
+    do { await breath(); out = job.next(); } while (!out.done);
+    const idx = out.value.res.idx;
+    await breath(); scanImpacts(idx); // только чтобы прогреть разбор ударов, результат никуда не пишем
+    await breath(); for (let i = 0; i < 2; i++) { poseFromRec(i, idx, _p, _q1); flatQuat(_q1, _q2); innerFor(_q1, 1, _q2); }
+  }
+  /** Загрузка физики: один раз импортирует движок, создаёт мир и греет расчёт; после сбоя следующий вызов повторит попытку. */
+  function load() {
+    if (loading) return loading;
+    const p = (async () => {
+      R = await loadRapier();
+      await breath();
+      createWorld();
+      await warmUp();
+      syncBodies(); loaded = true;
+    })();
+    loading = p;
+    p.catch(() => { if (loading === p) { loading = null; loaded = false; R = null; world = null; bodies = null; } });
+    return p;
+  }
+
   rest([1, 6]);
   // Массив значений обновляется на месте, чтобы не выделять память в кадре.
   const values = [0, 0];
   return {
-    root, dice, half: HALF,
+    root, dice, half: HALF, load,
+    get loaded() { return loaded; },
     get values() { const [a, b] = topValues(); values[0] = a; values[1] = b; return values; },
     get busy() { return mode === 'play'; },
     rest, hold, begin, think, prepare, release, finish: endPlayback, update,

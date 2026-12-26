@@ -8,6 +8,7 @@ import { Glide, Soft, seeded } from './hero.js';
 import { Spring, clamp, lerp, ss, uprightTablet, tabletFrame } from './motion.js';
 import { cells, islands } from './cells.js';
 import { sfx } from './sound.js';
+import { breath } from './breath.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
 import WORD from './assets/prepka-word.json';
@@ -38,13 +39,16 @@ class Path {
 }
 const flat = (v) => [...v.at, ...v.to, v.fov], still = (p) => ({ p: [...p], v: new Array(7).fill(0), a: new Array(7).fill(0) });
 
-export function makePrepka({ stage, phone = stage.phone, hero }) {
+export async function makePrepka({ stage, phone = stage.phone, hero }) {
+  await breath();
   const rnd = seeded(77), scene = new THREE.Scene(), root = new THREE.Group(), waits = [hero.ready]; scene.add(root);
   const tex = (url, srgb, rx = 1, ry = rx) => { let ok; waits.push(new Promise((r) => { ok = r; })); const t = new THREE.TextureLoader().load(url, ok, undefined, ok); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  await breath();
   const felt = { map: tex(feltCol, true), normalMap: tex(feltNor) }, std = (o) => new THREE.MeshStandardMaterial(o), feltMat = (color, k = 0.7, more) => std({ color, ...felt, normalScale: new THREE.Vector2(k, k), roughness: 1, ...more });
   const mesh = (geo, mat, parent = root, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; parent.add(m); return m; };
   const { wood, thread, red } = hero.materials;
 
+  await breath();
   /* ---------- место мира относительно поля ---------- */
   const home = cells[islands.prepka.cell].pos, J = [-6.95, FELT_Y + 1.0, 3.55]; // J: где камера ныряет в войлок острова, свободное место между кастрюлей и словом
   const wide = () => stage.camera.aspect > 0.9;
@@ -52,27 +56,34 @@ export function makePrepka({ stage, phone = stage.phone, hero }) {
   const O = V(J[0] - (wide() ? 1.4 : -0.6), FELT_Y, J[2] - 5.5 - finalRel().at[2]); root.position.copy(O);
   const finalView = () => { const f = finalRel(); return { at: f.at.map((x, i) => x + O.getComponent(i)), to: f.to.map((x, i) => x + O.getComponent(i)), fov: f.fov }; };
 
+  await breath();
   /* ---------- свет: столько же ламп, сколько у поля, поэтому шейдеры общие ---------- */
   scene.background = new THREE.Color(RED); scene.environment = stage.scene.environment; scene.environmentIntensity = 0.3;
   const lamp = new THREE.SpotLight('#ffe9d2', 4300, 0, phone ? 0.98 : 0.88, 0.75); lamp.position.set(-11, 21, phone ? 20 : 15).add(O); lamp.target.position.set(0.6, 1, phone ? 8 : 2.5).add(O); lamp.castShadow = true; lamp.shadow.mapSize.setScalar(phone ? 1024 : 2048); lamp.shadow.radius = phone ? 2.5 : 4.5; lamp.shadow.bias = -0.0002; lamp.shadow.normalBias = 0.03; lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60;
   const back = new THREE.DirectionalLight('#ffb9a0', 0.7); back.position.set(14, 9, -8).add(O); back.target.position.copy(O); const fill = new THREE.DirectionalLight('#fff0e4', 0.42); fill.position.set(9, 10, 22).add(O); fill.target.position.copy(O);
   scene.add(lamp, lamp.target, back, back.target, fill, fill.target);
 
+  await breath();
   // Фон: пол плавно переходит в стену, углов нет.
   { const prof = [[60, 0], [30, 0], [12, 0], [2, 0]]; for (let i = 0; i <= 16; i++) { const a = i / 16 * PI / 2; prof.push([-2.2 - 5 * Math.sin(a), 5 - 5 * Math.cos(a)]); } prof.push([-7.2, 14], [-7.2, 40]);
     const g = new THREE.PlaneGeometry(1, 1, 1, prof.length - 1), P = g.attributes.position, U = g.attributes.uv; let s = 0; for (let i = 0; i < prof.length; i++) { if (i) s += Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]); for (let j = 0; j < 2; j++) { P.setXYZ(i * 2 + j, j ? 70 : -70, prof[i][1], prof[i][0]); U.setXY(i * 2 + j, (j ? 70 : -70) * 0.22, s * 0.22); } } g.computeVertexNormals(); mesh(g, feltMat('#d62d14', 0.45, { side: THREE.DoubleSide }), root, false); }
 
+  await breath();
   /* ---------- слово из войлочных букв ---------- */
   const word = new THREE.Group(), letters = [], creamFelt = feltMat('#fff3df', 0.5); root.add(word);
   { const size = 3.1, dash = new THREE.CapsuleGeometry(0.026, 0.13, 4, 8).rotateZ(PI / 2);
     for (const L of WORD.letters) {
+      await breath();
       const g = new THREE.Group(), ring = (r) => r.map(([x, y]) => new THREE.Vector2(x * size, y * size)), shapes = L.solid.map((r) => { const s = new THREE.Shape(ring(r)); s.holes = L.holes.map((h) => new THREE.Path(ring(h))); return s; });
       const geo = new THREE.ExtrudeGeometry(shapes, { depth: 0.2, bevelEnabled: true, bevelThickness: 0.07, bevelSize: 0.045, bevelOffset: -0.03, bevelSegments: 4 }), u = geo.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 0.5, u.getY(i) * 0.5); mesh(geo, creamFelt, g);
+      await breath();
       const spots = [], area = (r) => r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p.x * q.y - q.x * p.y; }, 0);
       for (const [r, hole] of [...L.solid.map((r) => [ring(r), false]), ...L.holes.map((r) => [ring(r), true])]) { // строчка на равном отступе внутрь войлока
+        await breath();
         const sign = (area(r) > 0) !== hole ? 1 : -1, len = r.map((p, i) => p.distanceTo(r[(i + 1) % r.length])), all = len.reduce((a, b) => a + b, 0), n = Math.max(6, Math.round(all / 0.3)); let i = 0, acc = 0;
         for (let k = 0; k < n; k++) { const s = (k + 0.5) / n * all; while (acc + len[i] < s) acc += len[i++]; const p = r[i], q = r[(i + 1) % r.length], d = q.clone().sub(p).normalize(), m = p.clone().addScaledVector(d, s - acc), x = m.x - d.y * 0.15 * sign, y = m.y + d.x * 0.15 * sign, near = r.some((c, j) => { const e = r[(j + 1) % r.length], w = e.clone().sub(c), f = clamp(((x - c.x) * w.x + (y - c.y) * w.y) / w.lengthSq(), 0, 1); return Math.hypot(c.x + w.x * f - x, c.y + w.y * f - y) < 0.12; }) || spots.some((q) => Math.hypot(q[0] - x, q[1] - y) < 0.17); if (!near) spots.push([x, y, Math.atan2(d.y, d.x)]); }
       }
+      await breath();
       const st = new THREE.InstancedMesh(dash, red, spots.length), m = new THREE.Matrix4(); spots.forEach(([x, y, a], i) => st.setMatrixAt(i, m.makeRotationZ(a).setPosition(x, y, 0.272))); g.add(st);
       g.position.set((L.x - WORD.width / 2) * size, 0, 0); g.userData = { x: g.position.x, hop: new Soft(0, 0.42, 0.28), tilt: new Soft(0, 0.5, 0.25) }; word.add(g); letters.push(g);
     } }
@@ -84,15 +95,20 @@ export function makePrepka({ stage, phone = stage.phone, hero }) {
     const depth = -at.y / ray.y; screen.home.copy(at).addScaledVector(ray, depth).setY(0); screen.root.position.copy(screen.home); screen.root.scale.setScalar(w * k * depth / 3.9); screen.yaw = tab ? -0.06 : sheet ? -0.08 : 0.12;
   }
 
+  await breath();
   /* ---------- кастрюля ---------- */
   const pot = new THREE.Group(); root.add(pot);
   const spots = (() => { const c = document.createElement('canvas'); c.width = 2048; c.height = 512; const x = c.getContext('2d'); x.fillStyle = '#f0e4ce'; x.fillRect(0, 0, 2048, 512); for (let i = 0; i < 620; i++) { const r = 1.4 + 5.2 * rnd() ** 3, a = rnd() * 2048, b = rnd() * 512; x.fillStyle = `rgba(38,30,34,${0.65 + 0.3 * rnd()})`; for (const w of [0, 2048, -2048]) { x.beginPath(); x.ellipse(a + w, b, r, r * (0.7 + 0.5 * rnd()), rnd() * 3, 0, 7); x.fill(); } } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = 8; return t; })();
   const gloss = (o) => new THREE.MeshPhysicalMaterial({ roughness: 0.22, clearcoat: 0.8, clearcoatRoughness: 0.12, envMap: stage.scene.environment, envMapIntensity: 0.85, ...o }), blue = gloss({ color: '#17206a' }), lathe = (p, seg = 96) => new THREE.LatheGeometry(p.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+  await breath();
   { const side = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * PI / 2; side.push([POT - 0.42 + 0.36 * Math.sin(a), 0.4 - 0.38 * Math.cos(a)]); } side.push([POT - 0.035, 0.9], [POT, 1.4], [POT, 2.0]); const g = lathe([[0, 0.02], ...side]), P = g.attributes.position, U = g.attributes.uv; for (let i = 0; i < P.count; i++) U.setY(i, P.getY(i) / 2.05); mesh(g, gloss({ map: spots }), pot);
+    await breath();
     mesh(lathe([[INNER + 0.02, 2.02], [INNER, 1.6], [INNER - 0.04, 0.9]]), gloss({ color: '#f0e4ce', side: THREE.DoubleSide }), pot, false);
+    await breath();
     mesh(new THREE.TorusGeometry(POT - 0.03, 0.095, 20, 128).rotateX(PI / 2).translate(0, RIM_Y, 0), blue, pot);
-    for (const s of [1, -1]) { mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[1.86, -0.5], [2.14, -0.47], [2.4, -0.28], [2.46, 0], [2.4, 0.28], [2.14, 0.47], [1.86, 0.5]].map(([x, z]) => V(x * s, 1.74 + (x - 1.86) * 0.06, z))), 48, 0.095, 16), blue, pot); for (const z of [-0.5, 0.5]) mesh(new THREE.SphereGeometry(0.16, 20, 14).scale(0.45, 1, 1).translate(1.92 * s * 0.985, 1.74, z), blue, pot); } }
+    for (const s of [1, -1]) { await breath(); mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[1.86, -0.5], [2.14, -0.47], [2.4, -0.28], [2.46, 0], [2.4, 0.28], [2.14, 0.47], [1.86, 0.5]].map(([x, z]) => V(x * s, 1.74 + (x - 1.86) * 0.06, z))), 48, 0.095, 16), blue, pot); for (const z of [-0.5, 0.5]) mesh(new THREE.SphereGeometry(0.16, 20, 14).scale(0.45, 1, 1).translate(1.92 * s * 0.985, 1.74, z), blue, pot); } }
 
+  await breath();
   /* ---------- суп ---------- */
   const uni = { uT: { value: 0 }, uTurn: { value: 0 }, uPow: { value: 0 }, uSpoon: { value: new THREE.Vector4(0, 0, 0, 0) }, uSlosh: { value: new THREE.Vector2() }, uRings: { value: Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, 9, 0)) } };
   const SURF = `uniform float uT, uPow; uniform vec4 uSpoon; uniform vec2 uSlosh; uniform vec4 uRings[4];
@@ -112,22 +128,27 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
   let ringN = 0; const ripple = (x, z, k) => { uni.uRings.value[ringN++ % 4].set(x, z, 0, k); };
   const spinAt = (r) => swirlV.x * (1.05 - 0.36 * r); // угловая скорость супа на расстоянии r от середины
 
+  await breath();
   /* ---------- ложка ---------- */
   const spoon = new THREE.Group(); root.add(spoon);
   { const stick = lathe([[0, 0.1], [0.07, 0.12], [0.062, 0.5], [0.06, 1.5], [0.075, 2.3], [0.085, 2.62], [0.065, 2.72], [0, 2.75]], 24), bowl = new THREE.SphereGeometry(0.3, 32, 20).scale(0.86, 1.15, 0.34), P = bowl.attributes.position; for (let i = 0; i < P.count; i++) { const z = P.getZ(i); if (z > 0) P.setZ(i, z - 0.13 * Math.max(0, 1 - (P.getX(i) / 0.24) ** 2 - (P.getY(i) / 0.32) ** 2)); } bowl.computeVertexNormals(); mesh(stick, wood, spoon); mesh(bowl, wood, spoon); }
 
+  await breath();
   /* ---------- пенёк под фигуркой ---------- */
   const stool = mesh(lathe([[0, 0], [0.98, 0], [1.02, 0.05], [0.98, 0.5], [0.96, HERO.y - 0.06], [0.9, HERO.y], [0, HERO.y]], 48), wood); stool.position.z = HERO.z;
 
+  await breath();
   /* ---------- экран приложения ---------- */
   const screen = { root: new THREE.Group(), tilt: new THREE.Group(), home: V(), yaw: 0, spin: new Soft(0, 0.75, 0.28), rock: new Soft(0, 0.5, 0.25), hop: new Soft(0, 0.4, 0.3) }; root.add(screen.root); screen.root.add(screen.tilt);
   { const w = 3.7, h = 2.42; mesh(new RoundedBoxGeometry(w + 0.2, h + 0.2, 0.17, 5, 0.08).translate(0, h / 2 + 0.24, 0), gloss({ color: '#fbf5e8', roughness: 0.5, clearcoat: 0.25 }), screen.tilt);
+    await breath();
     const t = tex(shot, true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 16; const r = 0.07, s = new THREE.Shape(); s.moveTo(-w / 2 + r, 0); s.lineTo(w / 2 - r, 0); s.quadraticCurveTo(w / 2, 0, w / 2, r); s.lineTo(w / 2, h - r); s.quadraticCurveTo(w / 2, h, w / 2 - r, h); s.lineTo(-w / 2 + r, h); s.quadraticCurveTo(-w / 2, h, -w / 2, h - r); s.lineTo(-w / 2, r); s.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
     const g = new THREE.ShapeGeometry(s, 6), u = g.attributes.uv, P = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, P.getX(i) / w + 0.5, P.getY(i) / h); mesh(g.translate(0, 0.24, 0.088), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), screen.tilt, false);
-    for (const x of [-1.2, 1.2]) mesh(new RoundedBoxGeometry(0.3, 0.2, 0.62, 4, 0.06).translate(x, 0.1, 0), wood, screen.tilt); }
+    for (const x of [-1.2, 1.2]) { await breath(); mesh(new RoundedBoxGeometry(0.3, 0.2, 0.62, 4, 0.06).translate(x, 0.1, 0), wood, screen.tilt); } }
 
+  await breath();
   /* ---------- овощи из войлока ---------- */
-  const paint = (geo, color, uv = 1.4) => { const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); const u = g.attributes.uv; for (let i = 0; i < n; i++) u.setXY(i, u.getX(i) * uv, u.getY(i) * uv * 0.6); return g; };
+  const paint = (geo, color, uv = 1.4) => { const g = geo.index ? geo.toNonIndexed() : geo, c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0, j = 0; i < n; i++, j += 3) { a[j] = c.r; a[j + 1] = c.g; a[j + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); const u = g.attributes.uv; for (let i = 0; i < n; i++) u.setXY(i, u.getX(i) * uv, u.getY(i) * uv * 0.6); return g; };
   const leaf = (len, w, bend = 0.3) => { const g = new THREE.SphereGeometry(1, 14, 10).scale(w, len / 2, 0.028).translate(0, len / 2, 0), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, P.getZ(i) + bend * (P.getY(i) / len) ** 2 * len); g.computeVertexNormals(); return g; };
   const stitch = (n, r, y, k = 1) => Array.from({ length: n }, (_, i) => { const a = i / n * 2 * PI; return paint(new THREE.CapsuleGeometry(0.011, 0.05, 3, 6).rotateX(PI / 2 * k).translate(0, 0, r).rotateY(a).translate(0, y, 0), '#fff0d6'); });
   const GREEN = '#2f8a3f', make = {
@@ -139,9 +160,16 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
     pea: () => { const s = new THREE.Shape(); s.moveTo(-0.45, 0); s.quadraticCurveTo(0, -0.3, 0.45, 0); s.quadraticCurveTo(0, 0.09, -0.45, 0); const g = new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelThickness: 0.03, bevelSize: 0.025, bevelSegments: 3, curveSegments: 16 }).translate(0, 0.02, -0.025); return [paint(g, '#3f9a3c'), ...[-0.22, -0.075, 0.075, 0.22].map((x, i) => paint(new THREE.SphereGeometry([0.075, 0.09, 0.09, 0.075][i], 16, 12).translate(x, -0.02, 0.05), '#8fcf55'))]; },
   };
   const vegMat = feltMat('#ffffff', 0.6, { vertexColors: true }), kinds = phone ? ['carrot', 'tomato', 'broccoli', 'mushroom'] : ['carrot', 'tomato', 'broccoli', 'mushroom', 'onion', 'pea'];
-  const vegs = kinds.map((k, i) => { const parts = make[k]().map((g) => { for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) g.deleteAttribute(n); return g; }), m = mesh(mergeGeometries(parts), vegMat), a = i / kinds.length * 2 * PI + 0.4; m.scale.setScalar(1.08); m.name = 'veg' + i;
-    return { m, kind: k, p: V(Math.cos(a) * 1.15, SOUP_Y, Math.sin(a) * 1.05), v: V(), w: V(), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 0.6, rnd() * 6, k === 'carrot' ? 1.2 : 0.3)), r: 0.3, mode: 'float', t: 1.2 + i * (phone ? 1.7 : 1.15), aim: V(), up: 0, wet: true, side: i % 2 ? 1 : -1, lie: new THREE.Quaternion().setFromEuler(new THREE.Euler(k === 'pea' ? -1.2 : 0.25, 0, k === 'carrot' ? 1.35 : 0.2)), push: 0 }; });
+  const vegs = [];
+  for (const [i, k] of kinds.entries()) {
+    await breath();
+    const parts = make[k]().map((g) => { for (const n of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(n)) g.deleteAttribute(n); return g; });
+    await breath();
+    const m = mesh(mergeGeometries(parts), vegMat), a = i / kinds.length * 2 * PI + 0.4; m.scale.setScalar(1.08); m.name = 'veg' + i;
+    vegs.push({ m, kind: k, p: V(Math.cos(a) * 1.15, SOUP_Y, Math.sin(a) * 1.05), v: V(), w: V(), q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rnd() * 0.6, rnd() * 6, k === 'carrot' ? 1.2 : 0.3)), r: 0.3, mode: 'float', t: 1.2 + i * (phone ? 1.7 : 1.15), aim: V(), up: 0, wet: true, side: i % 2 ? 1 : -1, lie: new THREE.Quaternion().setFromEuler(new THREE.Euler(k === 'pea' ? -1.2 : 0.25, 0, k === 'carrot' ? 1.35 : 0.2)), push: 0 });
+  }
 
+  await breath();
   // Зелень и капли жира просто плывут по кругу вместе с супом.
   const bitsN = phone ? 16 : 30, herbs = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 7).rotateX(-PI / 2).scale(0.055, 1, 0.03), std({ color: '#3f8f35', roughness: 0.7, side: THREE.DoubleSide }), bitsN), bits = Array.from({ length: bitsN }, () => ({ r: 0.25 + 1.42 * Math.sqrt(rnd()), a: rnd() * 6.28, s: 0.7 + rnd() * 0.8, y: rnd() * 6 })); herbs.receiveShadow = true; herbs.frustumCulled = false; pot.add(herbs);
   const dropN = phone ? 24 : 48, drops = new THREE.InstancedMesh(new THREE.SphereGeometry(0.05, 10, 8), gloss({ color: '#ea6a1c' }), dropN), drop = Array.from({ length: dropN }, () => ({ p: V(0, -9, 0), v: V(), s: 0 })); drops.castShadow = true; drops.frustumCulled = false; root.add(drops); let dropI = 0;

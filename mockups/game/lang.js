@@ -6,7 +6,7 @@ export const lang = picked === 'ru' ? 'ru' : 'en';
 const RU = {
   // коробка и поле
   'Open the box': 'Открыть коробку', 'Closed box': 'Закрытая коробка', Board: 'Поле', 'Roll the dice': 'Бросить кубики', Projects: 'Проекты', Rules: 'Правила', Skip: 'Пропустить', 'Put it back': 'Положить обратно', 'Go to': 'Перейти:',
-  'An empty space. Roll again.': 'Пустая клетка. Бросайте ещё раз.', 'The rules sheet is in your hands. Press Escape to put it back.': 'Лист правил у вас в руках. Чтобы положить его обратно, нажмите Escape.',
+  'An empty space. Roll again.': 'Пустая клетка. Бросайте ещё раз.', 'One moment, still sewing.': 'Секунду, ещё пришиваем.', 'The rules sheet is in your hands. Press Escape to put it back.': 'Лист правил у вас в руках. Чтобы положить его обратно, нажмите Escape.',
   'You landed on': 'Вы на острове', Rolled: 'Выпало', and: 'и', 'Turn sound on': 'Включить звук', 'Turn sound off': 'Выключить звук', 'Enter full screen': 'Во весь экран', 'Exit full screen': 'Выйти из полного экрана',
   // названия островов
   Stack: 'Стек', Night: 'Ночь', Bishkek: 'Бишкек', Chore: 'Рутина', Finish: 'Финиш',

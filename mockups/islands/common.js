@@ -101,6 +101,13 @@ export function cut(p, m, points, depth, bevel = 0.025) {
   }), m);
 }
 
+// Расстояние от точки до отрезка, без новых объектов: на длинной строчке таких проверок сотни тысяч.
+function fromLine(a, b, q) {
+  const x = b.x - a.x, y = b.y - a.y, z = b.z - a.z;
+  const t = Math.max(0, Math.min(1, ((q.x - a.x) * x + (q.y - a.y) * y + (q.z - a.z) * z) / (x * x + y * y + z * z)));
+  return Math.sqrt((a.x + x * t - q.x) ** 2 + (a.y + y * t - q.y) ** 2 + (a.z + z * t - q.z) ** 2);
+}
+
 // Пунктир из коротких объёмных нитей.
 export function sew(p, m, points, r = 0.012, step = 0.102, closed = false, inset = 0) {
   const path = points.map(a => v(...a));
@@ -117,8 +124,7 @@ export function sew(p, m, points, r = 0.012, step = 0.102, closed = false, inset
     const d = path[j + 1].clone().sub(path[j]).normalize();
     const q = path[j].clone().addScaledVector(d, t - from).add(v(-d.y * inset, d.x * inset, 0));
     if (inset && (prev.some(b => b.distanceTo(q) < size * 0.7) ||
-        lengths.some((l, k) => new T.Line3(path[k], path[k + 1]).closestPointToPoint(q, true, v())
-          .distanceTo(q) < Math.abs(inset) * 0.8))) continue;
+        lengths.some((l, k) => fromLine(path[k], path[k + 1], q) < Math.abs(inset) * 0.8))) continue;
     dummy.position.copy(q);
     dummy.quaternion.setFromUnitVectors(v(0, 1, 0), d);
     dummy.updateMatrix();

@@ -7,6 +7,7 @@ import { Glide, seeded } from './hero.js';
 import { clamp, lerp, ss, minJerk, uprightTablet, tabletFrame } from './motion.js';
 import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
+import { breath } from './breath.js';
 import word from './assets/nasluh-word.json';
 import shot from './assets/nasluh-screen.webp';
 import woodColUrl from './tex/wood_col.jpg';
@@ -140,7 +141,7 @@ function bandGeo(pts, halfW, halfT, n = 44, sec = 8) {
 }
 
 /* ---------- дека из досок ---------- */
-function buildDeck(cfg, M, rnd) {
+async function buildDeck(cfg, M, rnd) {
   const d = cfg.deck, parts = [], tint = M.deckTint;
   const add = (x0, x1, z0, z1, y0, y1, k = 1) => {
     const w = x1 - x0, h = y1 - y0, dd = z1 - z0, r = Math.min(0.035, h * 0.3, w * 0.3, dd * 0.3);
@@ -152,23 +153,26 @@ function buildDeck(cfg, M, rnd) {
   };
   // тёмная подложка видна в щелях между досками
   { const g = new RoundedBoxGeometry(d.x1 - d.x0 - 0.04, DECK_Y - 0.035, d.z1 - d.z0 - 0.04, 1, 0.02); scaleUV(g, 2, 2); paint(g, 0.03, 0.016, 0.008); g.translate((d.x0 + d.x1) / 2, (DECK_Y - 0.03) / 2, (d.z0 + d.z1) / 2); parts.push(g); }
-  const plankX = (xa, xb, n, z0, z1, y0 = 0.0, y1 = DECK_Y) => { for (let i = 0; i < n; i++) { const x0 = lerp(xa, xb, i / n), x1 = lerp(xa, xb, (i + 1) / n); add(x0, x1, z0, z1, y0, y1, 1); } };
+  await breath();
+  const plankX = async (xa, xb, n, z0, z1, y0 = 0.0, y1 = DECK_Y) => { for (let i = 0; i < n; i++) { const x0 = lerp(xa, xb, i / n), x1 = lerp(xa, xb, (i + 1) / n); add(x0, x1, z0, z1, y0, y1, 1); if (i % 4 === 3) await breath(); } };
   if (d.wingX0 !== undefined) { // широкий стол: слева у радио дека шире
-    plankX(d.x0, d.x1, 12, d.z0, d.z1);
+    await plankX(d.x0, d.x1, 12, d.z0, d.z1);
     const w = d.x0 - d.wingX0; add(d.wingX0, d.x0, d.z0, d.wingZ1, 0, DECK_Y); add(d.wingX0 + w * 0.42, d.x0 + 0.01, d.z0, d.wingZ1, 0, DECK_Y);
-  } else plankX(d.x0, d.x1, 12, d.z0, d.z1);
+  } else await plankX(d.x0, d.x1, 12, d.z0, d.z1);
+  await breath();
   const mesh = new THREE.Mesh(mergeG(parts), M.deck);
   mesh.castShadow = true; mesh.receiveShadow = true; return mesh;
 }
 
 /* ---------- радио ---------- */
-function buildRadio(cfg, M, rnd) {
+async function buildRadio(cfg, M, rnd) {
   const g = new THREE.Group(), W = 3.75, H = 2.55, D = 1.20, yb = 0.10, zf = D / 2;
   g.position.set(cfg.x, cfg.y, cfg.z); g.scale.setScalar(cfg.s);
   const body = new THREE.Mesh(new RoundedBoxGeometry(W, H, D, 5, 0.24), M.radioWood); body.position.y = yb + H / 2; body.castShadow = body.receiveShadow = true; g.add(body);
   // короткие войлочные ножки
   const feet = []; for (const [fx, fz] of [[-1.34, 0.36], [1.34, 0.36], [-1.34, -0.36], [1.34, -0.36]]) { const f = new THREE.CylinderGeometry(0.15, 0.17, 0.10, 14); f.translate(fx, 0.05, fz); feet.push(f); }
   const feetMesh = new THREE.Mesh(mergeG(feet), M.radioFeet); feetMesh.castShadow = feetMesh.receiveShadow = true; g.add(feetMesh);
+  await breath();
   // динамик: центр решётки, латунное кольцо, шкала, ручка настройки
   const gx = -0.68, gy = 1.50, R = 1.08;
   const dx = 1.16, dy = 1.98;
@@ -178,11 +182,13 @@ function buildRadio(cfg, M, rnd) {
   { const k = new THREE.CylinderGeometry(0.17, 0.19, 0.15, 22).rotateX(JUMP); k.translate(dx, 1.31, zf + 0.05); brass.push(k); const kc = new THREE.CylinderGeometry(0.105, 0.13, 0.05, 18).rotateX(JUMP); kc.translate(dx, 1.31, zf + 0.13); brass.push(kc); }
   { const plate = new THREE.CylinderGeometry(0.22, 0.22, 0.02, 20).rotateX(JUMP); plate.translate(dx, 1.31, zf + 0.005); brass.push(plate); }
   const brassMesh = new THREE.Mesh(mergeG(brass), M.brass); brassMesh.castShadow = brassMesh.receiveShadow = true; g.add(brassMesh);
+  await breath();
   // лицо шкалы и стрелка
   const faceMat = new THREE.MeshStandardMaterial({ map: M.dialTex, roughness: 0.9, metalness: 0 });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 0.48), faceMat); face.position.set(dx, dy, zf + 0.052); g.add(face);
   const pivot = new THREE.Group(); pivot.position.set(dx, dy - 0.22, zf + 0.062); g.add(pivot);
   { const n = new THREE.Mesh(new RoundedBoxGeometry(0.026, 0.40, 0.014, 1, 0.006), M.needle); n.position.y = 0.16; pivot.add(n); }
+  await breath();
   // решётка из войлочных полос: плетение крест-накрест
   const grille = new THREE.Group(); grille.position.set(gx, gy, zf); g.add(grille);
   { const back = new THREE.Mesh(new THREE.CircleGeometry(R - 0.02, 36), M.grilleBack); back.position.z = 0.004; back.receiveShadow = true; grille.add(back); }
@@ -195,13 +201,14 @@ function buildRadio(cfg, M, rnd) {
     }
     const weave = new THREE.Mesh(mergeG(strips), M.weave); weave.castShadow = true; weave.receiveShadow = true; grille.add(weave);
   }
+  await breath();
   // четыре большие деревянные кнопки в тёмном гнезде
   const slot = new THREE.Mesh(new RoundedBoxGeometry(1.34, 0.46, 0.06, 2, 0.05), M.slot); slot.position.set(1.155, 0.60, zf + 0.008); slot.receiveShadow = true; g.add(slot);
   const buttons = [];
   for (let i = 0; i < 4; i++) {
     const bg = new THREE.Group(), x = 0.645 + i * 0.33, z0 = zf + 0.06; bg.position.set(x, 0.60, z0);
     const m = new THREE.Mesh(new RoundedBoxGeometry(0.25, 0.34, 0.30, 3, 0.055), M.radioBtn); m.castShadow = m.receiveShadow = true; bg.add(m); g.add(bg);
-    buttons.push({ group: bg, x, z0, z: z0, val: 0, goal: 0, v: 0, mesh: m });
+    buttons.push({ group: bg, x, z0, z: z0, val: 0, goal: 0, v: 0, mesh: m }); if (i === 1) await breath();
   }
   return { group: g, body, grille, pivot, buttons, dx, dy, zf, gx, gy, R, hc: yb + H / 2 };
 }
@@ -239,6 +246,7 @@ function buildPegs(cfg, M, rnd) {
   stem.translate(0, 0, 0); cap.translate(0, STEM_H, 0);
   const stems = new THREE.InstancedMesh(stem, M.stem, list.length), caps = new THREE.InstancedMesh(cap, M.cap, list.length);
   stems.castShadow = false; stems.receiveShadow = true; caps.castShadow = true; caps.receiveShadow = true;
+  stems.frustumCulled = caps.frustumCulled = false; // колышки двигаются, а границу группы three считает один раз: у края экрана они пропадали
   for (let i = 0; i < list.length; i++) caps.setColorAt(i, list[i].base);
   stems.instanceMatrix.setUsage(THREE.DynamicDrawUsage); caps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   return { list, map, cols, rows, stems, caps, source: { x: sx, z: sz }, dmax, dmin, pX: new Float32Array(list.length), pV: new Float32Array(list.length) };
@@ -339,8 +347,8 @@ function updateScarf(sc, scroll, lift, endLag, T) {
 }
 
 /* ---------- наушники ---------- */
-function buildHeadphones(hero, M) {
-  const hp = new THREE.Group(); hero.head.add(hp);
+async function buildHeadphones(hero, M) {
+  const hp = new THREE.Group(); hp.visible = false; hero.head.add(hp);
   const yc = 0.70;
   // подушечки из кожи повторяют изгиб головы: контактное кольцо посередине между радиусами эллипсоида по y и z
   const padProf = [[0.145, 0.884], [0.20, 0.870], [0.25, 0.854], [0.30, 0.834], [0.35, 0.810], [0.40, 0.7805], [0.425, 0.795], [0.438, 0.845], [0.440, 0.905], [0.430, 0.965], [0.405, 1.005], [0.360, 1.020], [0.30, 1.020]].map(([x, y]) => new THREE.Vector2(x, y));
@@ -354,23 +362,28 @@ function buildHeadphones(hero, M) {
   const pads = new THREE.Mesh(padsGeo, M.leather); pads.castShadow = pads.receiveShadow = true;
   const cupsM = new THREE.Mesh(mergeG([cupR, cupL]), M.cupWood); cupsM.castShadow = cupsM.receiveShadow = true;
   cups.add(pads, cupsM);
+  await breath();
   // строчка по подушечкам (едет вместе с чашками)
   const st = [];
-  for (const sgn of [1, -1]) for (let i = 0; i < 14; i++) {
+  for (const sgn of [1, -1]) { for (let i = 0; i < 14; i++) {
     const a = i / 14 * 2 * PI, g = new THREE.CapsuleGeometry(0.0085, 0.045, 3, 6).rotateZ(JUMP);
     g.rotateX(a); g.translate(sgn * 0.938, yc + Math.cos(a) * 0.438, Math.sin(a) * 0.438); st.push(g);
-  }
+  } await breath(); }
   const padSt = new THREE.Mesh(mergeG(st), M.thread); padSt.castShadow = false; cups.add(padSt);
+  await breath();
   // обод: кожаная лента по голове, повторяет и сжатие
   const bandPts = [[-1.03, 1.13], [-0.92, 1.17], [-0.80, 1.29], [-0.62, 1.40], [-0.36, 1.50], [0, 1.545], [0.36, 1.50], [0.62, 1.40], [0.80, 1.29], [0.92, 1.17], [1.03, 1.13]];
   const band = new THREE.Mesh(bandGeo(bandPts, 0.105, 0.030, 32, 6), M.bandLeather); band.castShadow = band.receiveShadow = true; hp.add(band);
+  await breath();
   // строчка по ободу и латунные ползунки
   const bst = [], curve = new THREE.CatmullRomCurve3(bandPts.map(([x, y]) => V(x, y, 0)));
   for (let i = 0; i < 22; i++) {
     const u = 0.04 + i / 21 * 0.92, p = curve.getPoint(u), t = curve.getTangent(u), n = V(-t.y, t.x, 0);
     const g = new THREE.CapsuleGeometry(0.009, 0.045, 3, 6).rotateZ(JUMP); const ang = Math.atan2(t.y, t.x); g.rotateZ(ang); g.translate(p.x + n.x * 0.032, p.y + n.y * 0.032, 0); bst.push(g);
+    if (i === 10) await breath();
   }
   const bandSt = new THREE.Mesh(mergeG(bst), M.thread); bandSt.castShadow = false; hp.add(bandSt);
+  await breath();
   const sl = [];
   for (const sgn of [1, -1]) {
     const b = new RoundedBoxGeometry(0.062, 0.27, 0.092, 2, 0.022); b.rotateZ(sgn * 0.42); b.translate(sgn * 1.045, 1.145, 0); sl.push(b);
@@ -391,14 +404,19 @@ function buildNeedles(M) {
 }
 
 /* ---------- сборка мира ---------- */
-export function makeNasluh({ stage, phone = stage.phone, hero }) {
+export async function makeNasluh({ stage, phone = stage.phone, hero }) {
   const own = [], rnd = seeded(20261225);
+  await breath();
   const loadTex = (url, srgb, rx = 1, ry = rx) => { let ok; own.push(new Promise((r) => { ok = r; })); const t = new THREE.TextureLoader().load(url, ok, undefined, ok); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const W = { col: loadTex(woodColUrl, true), rough: loadTex(woodRoughUrl, false), nor: loadTex(woodNorUrl, false) };
+  await breath();
   const dialTex = canvasTex(dialDraw, 300, 128, true);
+  await breath();
   const knitMap = canvasTex(knitDraw(false), 512, 128, true), knitBump = canvasTex(knitDraw(true), 512, 128, false);
   knitMap.flipY = knitBump.flipY = false; // строки вязки идут от спиц вниз, к переднему краю
+  await breath();
   const windMap = canvasTex(windDraw(false), 128, 128, true), windBump = canvasTex(windDraw(true), 128, 128, false);
+  await breath();
   // стрелка шкалы и латунь
   const brass = new THREE.MeshStandardMaterial({ color: '#c8953c', metalness: 1, roughness: 0.35, envMap: stage.scene.environment, envMapIntensity: 1.0 });
   const leather = new THREE.MeshStandardMaterial({ color: '#432d23', roughness: 0.62, metalness: 0 });
@@ -431,14 +449,14 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
   };
   let knitLoop = null, knitGain = 0.2, ringC1 = null, ringC2 = null, ringR1 = 0, ringR2 = 0;
 
-  function makeSet(name) {
+  async function makeSet(name) {
     const cfg = CFG[name], hx = cfg.hero[0], hy = cfg.hero[1], hz = cfg.hero[2], S = 1.2;
     const group = new THREE.Group(); group.visible = false;
-    const deckMesh = buildDeck(cfg, M, rnd); group.add(deckMesh);
-    const pegs = buildPegs({ ...cfg, slim: name === 'phone', hero: cfg.hero }, M, rnd); group.add(pegs.stems, pegs.caps);
-    const radio = buildRadio(cfg.radio, M, rnd); group.add(radio.group);
-    const spool = buildSpool(M); spool.group.position.set(hx, 0, hz); group.add(spool.group);
-    const ball = buildBall(M, cfg, null); group.add(ball.group, ball.thread);
+    const deckMesh = await buildDeck(cfg, M, rnd); group.add(deckMesh); await breath();
+    const pegs = buildPegs({ ...cfg, slim: name === 'phone', hero: cfg.hero }, M, rnd); group.add(pegs.stems, pegs.caps); await breath();
+    const radio = await buildRadio(cfg.radio, M, rnd); group.add(radio.group); await breath();
+    const spool = buildSpool(M); spool.group.position.set(hx, 0, hz); group.add(spool.group); await breath();
+    const ball = buildBall(M, cfg, null); group.add(ball.group, ball.thread); await breath();
     const set = {
       name, cfg, group, deckMesh, pegs, radio, spool, ball, hx, hy, hz, S,
       C: V(hx, hy + S * 0.70, hz + S * 0.80), sx: hx - 0.12,
@@ -446,7 +464,7 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
       scarf: null, scarfClicks: [], hpClicks: [], rollClicks: [], bursts: [], waves: [], press: [], lanes: { on: false, t0: 0 },
       buttonPress: [], rockPress: [], buttonCount: 0, needlePress: [],
     };
-    set.scarf = buildScarf(set, M, cfg); group.add(set.scarf.mesh);
+    set.scarf = await buildScarf(set, M, cfg); group.add(set.scarf.mesh); await breath();
     set.scarfScroll = new Glide(0);
     set.cupKey = { ts: [0, 0.55, 1.05, 1.28, 1.50], vs: [0, 1, -0.10, 0.02, 0] };
     set.scarfKey = { ts: [0, 0.60, 1.15, 1.40, 1.62], vs: [0, 1, -0.12, 0.03, 0] };
@@ -465,12 +483,14 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
   }
 
   const hooks = {
-    build(kit) {
+    async build(kit) {
       feltMat = kit.feltMat;
       M.radioFeet = feltMat('#4a2c1a', 0.5); M.cap = feltMat('#ffffff', 0.8, { roughness: 0.98 }); M.weave = feltMat('#ffffff', 0.85, { vertexColors: true });
-      for (const n of ['wide', 'phone']) { sets[n] = makeSet(n); kit.root.add(sets[n].group); }
+      await breath();
+      for (const n of ['wide', 'phone']) { sets[n] = await makeSet(n); kit.root.add(sets[n].group); await breath(); }
       // наушники и спицы живут на герое и в корне мира
-      const hp = buildHeadphones(hero, M); hp.group.visible = false; // фигурка одна на все миры: наушники видны только здесь
+      const hp = await buildHeadphones(hero, M); hp.group.visible = false; // фигурка одна на все миры: наушники видны только здесь
+      await breath();
       const needles = buildNeedles(M); kit.root.add(needles.a, needles.b);
       Object.assign(state, { hp, needles, needleA: needles.a, needleB: needles.b });
       return { debug: { sets, state, M, cfg: CFG, O: kit.O } };
@@ -533,7 +553,8 @@ export function makeNasluh({ stage, phone = stage.phone, hero }) {
     pick(test, boxed) { return hookPick(test, boxed); },
   };
 
-  const world = makeWorld({
+  await breath();
+  const world = await makeWorld({
     stage, phone, hero, island: 'nasluh', seed: 59,
     felt: '#eab438', wallFelt: '#eab438', veil: [0.957, 0.718, 0.23],
     joint: { at: [7.3, 1.2, 4.25], to: [7.15, 0.2, 3.1] },

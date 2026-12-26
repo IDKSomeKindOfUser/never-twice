@@ -1,6 +1,7 @@
 // Мир Chore: две деревянные полки с зелёной доской, рукодельные вещи на них, бирка с текстом и герой с лейкой.
 // Сборка идёт на общем наборе миров (makeWorld), вид и вещи взяты из одобренного натюрморта chore-b.
 import * as THREE from 'three';
+import { breath } from './breath.js';
 import { makeWorld } from './world.js';
 import { sfx } from './sound.js';
 import { Glide, Soft, seeded } from './hero.js';
@@ -33,7 +34,8 @@ const GAZE = { viewer: [0, 0.05], bag: [-0.62, 0.3], sock: [-0.36, 0.46], router
 const LOOKS = ['bag', 'sock', 'router', 'present', 'bin', 'plant', 'can', 'tag', 'viewer'];
 const geoCache = new WeakMap(), noShadow = new Set();
 
-export function makeKitchen({ stage, phone = stage.phone, hero }) {
+export async function makeKitchen({ stage, phone = stage.phone, hero }) {
+  await breath();
   const rnd = seeded(41);
   const teal = mat('#166875', 0.32), moss = felt('#75ad53'), leafM = felt('#2d8061');
   const saffron = felt('#ffbd34'), scarlet = felt('#d94429'), twine = mat('#59332a');
@@ -63,23 +65,26 @@ function fixGeo(g) {
   if (n !== g) { if (n.index) out = n.toNonIndexed(); out.userData.own = true; } else if (g.index) out = g.toNonIndexed();
   geoCache.set(g, out); return out;
 }
-function bake(scope, stop = []) {
+async function bake(scope, stop = []) {
+  await breath();
   const stopSet = new Set(stop), buckets = new Map(), dead = [], mi = new THREE.Matrix4(), mm = new THREE.Matrix4();
   const put = (material, g) => { const key = material.uuid + '|' + Object.keys(g.attributes).sort().join(','); let b = buckets.get(key); if (!b) { b = { mat: material, list: [] }; buckets.set(key, b); } b.list.push(g); };
-  const walk = (o, mat) => {
+  const walk = async (o, mat) => {
     for (const c of o.children) {
       if (stopSet.has(c)) continue;
       c.updateMatrix(); const m = mm.clone().multiplyMatrices(mat, c.matrix);
-      if (c.isInstancedMesh) { const g0 = fixGeo(c.geometry); for (let i = 0; i < c.count; i++) { c.getMatrixAt(i, mi); const g = g0.clone(); g.applyMatrix4(m.clone().multiply(mi)); put(c.material, g); } dead.push(c); continue; }
+      if (c.isInstancedMesh) { const g0 = fixGeo(c.geometry); for (let i = 0; i < c.count; i++) { if (i % 8 === 7) await breath(); c.getMatrixAt(i, mi); const g = g0.clone(); g.applyMatrix4(m.clone().multiply(mi)); put(c.material, g); } dead.push(c); continue; }
       if (c.isMesh && c.geometry && c.material && !Array.isArray(c.material)) {
-        const g = fixGeo(c.geometry).clone(); g.applyMatrix4(m); put(c.material, g); dead.push(c); if (!c.children.length) continue;
+        const g = fixGeo(c.geometry).clone(); g.applyMatrix4(m); put(c.material, g); dead.push(c); if (!c.children.length) { await breath(); continue; }
       }
-      if (c.children.length) walk(c, m);
+      if (c.children.length) await walk(c, m);
+      await breath();
     }
   };
-  walk(scope, new THREE.Matrix4());
+  await walk(scope, new THREE.Matrix4());
   for (const c of dead) c.parent?.remove(c);
   for (const b of buckets.values()) {
+    await breath();
     const merged = b.list.length === 1 ? b.list[0] : mergeGeometries(b.list, false);
     const tris = (merged.index ? merged.index.count : merged.attributes.position.count) / 3;
     const mesh = new THREE.Mesh(merged, b.mat); mesh.castShadow = !b.mat.transparent && !noShadow.has(b.mat) && tris >= 700; mesh.receiveShadow = !b.mat.transparent; scope.add(mesh);
@@ -117,20 +122,26 @@ function bake(scope, stop = []) {
   }
 
   const hooks = {
-    build({ root, rnd: r }) {
+    async build({ root, rnd: r }) {
+      await breath();
       stageG = new THREE.Group(); root.add(stageG); stageG.position.set(SX, SY, 0);
       const before = root.children.length; if (lang === 'ru') ruFelt(root, 'Chore', felt('#fff5d9'), 5.3, 7.13, -3.62, 7.44, 1.62, scarlet); else title(root, false, 'Chore', scarlet); titlePatch = root.children[before]; built = new Set(root.children);
+      await breath();
 
       // Стол и полки.
       box(stageG, walnut, 0, -0.32, 0.488, 10.31, 0.44, 5.324, 0.13);
       box(stageG, oak, 0, -0.094, 0.488, 10.35, 0.188, 5.364, 0.084);
+      await breath();
       for (const x of [-1, 1]) { box(stageG, brass, x * (10.31 / 2 - 0.47), -0.315, 0.488 + 2.662, 0.35, 0.32, 0.047); disk(stageG, walnut, x * (10.31 / 2 - 0.47), -0.31, 0.488 + 2.662 + 0.026, 0.052, 0.02); }
+      await breath();
       shelf = group(stageG, 0, 3.084, -1.152);
       box(shelf, walnut, 0, 0.68, -0.898, 9.816, 3.819, 0.269, 0.124);
       box(shelf, felt('#23595b'), 0, 0.794, -0.742, 9.528, 3.294, 0.076);
       box(shelf, oak, 0, -0.133, 0, 10.077, 0.266, 1.872, 0.082);
+      await breath();
       for (const s of [-1, 1]) { box(stageG, oak, s * 4.786, 1.46, -1.383, 0.273, 2.92, 1.367, 0.082); for (const x of [3.983, 4.641]) disk(shelf, brass, x * s, -0.132, 0.94, 0.063, 0.036); }
 
+      await breath();
       /* мешок с мешками */
       const bagG = group(shelf, -3.39, 0, 0);
       shade(bagG, 0, 0, 2.52, 1.52);
@@ -146,6 +157,7 @@ function bake(scope, stop = []) {
       for (const x of [-0.395, 0.395]) { ball(tote, brass, x, 1.34, 0.598, 0.072); sew(tote, twine, [[x, 1.214, 0.54], [x, 0.222, 0.54]], 0.013, 0.093); }
       cord(tote, twine, [[-0.395, 1.34, 0.61], [-0.357, 0.79, 0.674], [0, 0.633, 0.673], [0.36, 0.808, 0.682], [0.395, 1.34, 0.61]], 0.055);
 
+      await breath();
       /* роутер с запиской */
       const rtr = group(shelf, 3.126, 0, 0);
       shade(rtr, 0, 0, 3.48, 1.83);
@@ -168,12 +180,14 @@ function bake(scope, stop = []) {
       disk(note, teal, 0, -0.179, 0.023, 0.064, 0.024);
       box(note, canvas, 0, 0.397, 0.034, 0.376, 0.149, 0.027).rotation.z = 0.174;
 
+      await breath();
       /* носок на колышке */
       disk(shelf, oak, 0, 2.253, -0.387, 0.139, 0.674);
       const sp = group(shelf, 0, 2.24, -0.12); // ось качелей носка проходит через колышек
       const sk = sock(sp, 0, 1.269 - 2.24, -0.25 + 0.12, 1.061); sk.rotation.z = -0.209;
       disk(shelf, brass, 0, 2.253, 0.043, 0.166, 0.14);
 
+      await breath();
       /* мусорка с педалью */
       const binG = group(stageG, -4.137, 0, 0.281);
       shade(binG, 0, 0, 2.136, 1.873);
@@ -191,12 +205,14 @@ function bake(scope, stop = []) {
       lathe(lidMesh, teal, 0, 0, 0, [[0, -0.081], [0.792, -0.081], [0.792, -0.023], [0.664, 0.061], [0.43, 0.087], [0, 0.098]]);
       cord(lidMesh, brass, [[-0.21, -0.009, 0], [-0.169, 0.19, 0], [0.169, 0.19, 0], [0.21, -0.009, 0]], 0.055);
 
+      await breath();
       /* подарок с бантом */
       const presG = group(stageG, -2.654, 0, 0.944); presG.scale.setScalar(0.879); presG.rotation.y = 0.156;
       shade(presG, 0, 0, 2.046, 1.944);
       box(presG, blue, 0, 0.042, 0, 1.33, 0.084, 1.215, 0.022);
       const plid = group(presG, 0, 1.126, 0);
       box(plid, blue, 0, 0.06, 0, 1.46, 0.08, 1.345, 0.028);
+      await breath();
       for (const s of [-1, 1]) {
         box(presG, blue, 0, 0.605, s * 0.5775, 1.33, 1.042, 0.06, 0.021);
         box(presG, blue, s * 0.635, 0.605, 0, 0.06, 1.042, 1.095, 0.021);
@@ -207,12 +223,15 @@ function bake(scope, stop = []) {
         box(plid, saffron, 0, -0.07, s * 0.68, 0.219, 0.18, 0.015, 0.006);
         box(plid, saffron, s * 0.7375, -0.07, 0, 0.015, 0.18, 0.213, 0.006);
         box(plid, saffron, s * 0.424, 0.11, 0, 0.629, 0.02, 0.213, 0.007);
+        await breath();
       }
       box(plid, saffron, 0, 0.11, 0, 0.219, 0.02, 1.375, 0.007);
+      await breath();
       const bow = group(plid, 0, 0.218, 0);
       for (const s of [-1, 1]) cord(bow, saffron, [[0, 0, 0], [0.326 * s, 0.331, 0.05], [0.512 * s, 0.165, 0.021], [0.298 * s, 0.026, 0], [0, 0, 0]], 0.064);
       ball(bow, scarlet, 0, 0.029, 0, 0.123);
 
+      await breath();
       /* растение в горшке */
       const plantG = group(stageG, -0.238, 0, 0.356);
       shade(plantG, 0, 0, 2.74, 2.32);
@@ -231,6 +250,7 @@ function bake(scope, stop = []) {
         return { pv, sg, s: new Spring(0, 0.62, 0.36), drift: new Glide(0), up: 0.44 + 0.03 * (i % 3), down: -(0.26 + 0.03 * (i % 3)) };
       });
       cord(plantG, twine, [[0, 1.56, 0.65], [0.023, 1.779, 0.779], [0, 1.635, 0.965], [0, 1.306, 1.022]], 0.023);
+      await breath();
       const tagRoot = group(plantG, 0, 0.795 + 0.678, 0.975), tagBody = group(tagRoot, 0, -0.678, 0);
       tagBody.scale.x = 0.929; tagBody.rotation.x = -0.097;
       box(tagBody, ivory, 0, 0, 0, 3.637, 1.356, 0.073);
@@ -238,8 +258,10 @@ function bake(scope, stop = []) {
       hem(tagBody, scarlet, 3.481, 1.203, 0.04, 0.01, 0.085);
       const tagMat = new THREE.MeshBasicMaterial({ map: tagTex, transparent: true, depthWrite: false, toneMapped: false });
       const tagPlane = mesh(tagBody, new THREE.PlaneGeometry(3.3, 1.24), tagMat, 0, 0, 0.05); tagPlane.castShadow = tagPlane.receiveShadow = false;
+      await breath();
       drawTag(TEXT.plant); tagText = tagWanted = TEXT.plant;
 
+      await breath();
       /* лейка */
       const canG = group(stageG, CAN.x, 0, CAN.z);
       canG.rotation.y = CAN.yaw;
@@ -252,12 +274,14 @@ function bake(scope, stop = []) {
       const spout = group(canG, -1.234, 1.989, 0); spout.rotation.z = 0.573;
       cyl(spout, brass, 0, 0, 0, 0.094, 0.273, 0.228);
 
+      await breath();
       /* капли воды */
       const dropMat = new THREE.MeshStandardMaterial({ color: '#63c2e0', roughness: 0.22, metalness: 0 });
       const dropMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), dropMat, 30); dropMesh.frustumCulled = false; dropMesh.castShadow = false; stageG.add(dropMesh);
       const drops = Array.from({ length: 30 }, () => ({ on: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 0 }));
       const pM = new THREE.Matrix4();
 
+      await breath();
       rig = {
         // мешок
         bagG, tote, inners, toteRock: new Soft(0, 0.5, 0.3), toteHop: new Soft(0, 0.4, 0.3), toteSq: new Soft(0, 0.42, 0.3),
@@ -277,19 +301,20 @@ function bake(scope, stop = []) {
         // герой
         hx: new Glide(0), hz: new Glide(0), hyaw: new Glide(0),
       };
-      hooks.bakeAll();
+      await hooks.bakeAll();
     },
     // Склейка: статичные детали каждого узла собираются по материалам, анимируемые узлы остаются группами.
-    bakeAll() {
+    async bakeAll() {
+      await breath();
       const d = rig.dropMesh, tagPlane = rig.tagPlane;
-      bake(stageG, [shelf, rig.binG, rig.presG, rig.plantG, rig.canG, d]);
-      bake(shelf, [rig.bagG, rig.rtr, rig.sp]);
-      bake(rig.bagG, [rig.tote]); bake(rig.tote, rig.inners.map((b) => b.bag)); rig.inners.forEach((b) => { bake(b.bag); rig.bagG.add(b.bag); });
-      bake(rig.rtr, rig.ants.map((a) => a.a)); rig.ants.forEach((a) => bake(a.a));
-      bake(rig.sp); bake(rig.binG, [rig.pedal, rig.lid]); bake(rig.pedal); bake(rig.lid);
-      bake(rig.presG, [rig.plid]); bake(rig.plid, [rig.bow]); bake(rig.bow);
-      bake(rig.plantG, [...rig.leaves.map((l) => l.pv), rig.tagRoot]); rig.leaves.forEach((l) => bake(l.pv)); bake(rig.tagRoot, [tagPlane]);
-      bake(rig.canG); bake(titlePatch);
+      await bake(stageG, [shelf, rig.binG, rig.presG, rig.plantG, rig.canG, d]);
+      await bake(shelf, [rig.bagG, rig.rtr, rig.sp]);
+      await bake(rig.bagG, [rig.tote]); await bake(rig.tote, rig.inners.map((b) => b.bag)); for (const b of rig.inners) { await bake(b.bag); rig.bagG.add(b.bag); }
+      await bake(rig.rtr, rig.ants.map((a) => a.a)); for (const a of rig.ants) await bake(a.a);
+      await bake(rig.sp); await bake(rig.binG, [rig.pedal, rig.lid]); await bake(rig.pedal); await bake(rig.lid);
+      await bake(rig.presG, [rig.plid]); await bake(rig.plid, [rig.bow]); await bake(rig.bow);
+      await bake(rig.plantG, [...rig.leaves.map((l) => l.pv), rig.tagRoot]); for (const l of rig.leaves) await bake(l.pv); await bake(rig.tagRoot, [tagPlane]);
+      await bake(rig.canG); await bake(titlePatch);
       pickSets = [];
       const solid = (m) => m.isMesh && !(m.material.transparent && m.material.vertexColors);
       const gather = (name, root, skip) => { const set = new Set([].concat(skip || []).filter(Boolean)), list = []; const walk = (o) => { if (set.has(o) || !o.visible) return; if (solid(o)) list.push(o); for (const c of o.children) walk(c); }; walk(root); pickSets.push([name, list]); };
@@ -369,7 +394,8 @@ function bake(scope, stop = []) {
   };
 
   const joint = { at: [islands.chore.x, 1.2, islands.chore.z + 2.2], to: [islands.chore.x - 0.1, 0.2, islands.chore.z + 1.6] };
-  const world = makeWorld({
+  await breath();
+  const world = await makeWorld({
     stage, phone, hero, island: 'chore', felt: '#a8492f', wallFelt: '#a8492f', veil: [0.659, 0.286, 0.184],
     view, joint, heroPlace: { pos: [SX + HERO.x, SY, HERO.z], s: HERO.s }, hooks,
     shot: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', // заглушка: стенд в этом мире скрыт

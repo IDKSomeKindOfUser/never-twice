@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { Soft, seeded } from './hero.js';
 import { clamp, lerp, ss } from './motion.js';
 import { sfx } from './sound.js';
+import { breath } from './breath.js';
 import feltCol from './assets/prepka-felt.jpg';
 import feltNor from './assets/prepka-felt-n.jpg';
 
@@ -62,8 +63,9 @@ function defaultView(a) {
  * word, wordColor, stitchColor, wordPlace(wide) -> { pos, scale }, shot, screenPlace(wide) -> { pos, scale, yaw }, hooks.
  * hooks.ambient() -> [длящиеся звуки мира]: начинаются со сменой сцены на мир, стихают со сменой обратно.
  */
-export function makeWorld(opts) {
+export async function makeWorld(opts) {
   const { stage, hero, phone = stage.phone, hooks = {} } = opts;
+  await breath();
   const rnd = seeded(opts.seed ?? 77), scene = new THREE.Scene(), root = new THREE.Group(), waits = [hero.ready]; scene.add(root);
   const tex = (url, srgb, rx = 1, ry = rx) => { let ok; waits.push(new Promise((r) => { ok = r; })); const t = new THREE.TextureLoader().load(url, ok, undefined, ok); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.anisotropy = 8; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
   const felt = { map: tex(feltCol, true), normalMap: tex(feltNor) }, std = (o) => new THREE.MeshStandardMaterial(o), feltMat = (color, k = 0.7, more) => std({ color, ...felt, normalScale: new THREE.Vector2(k, k), roughness: 1, ...more });
@@ -86,6 +88,7 @@ export function makeWorld(opts) {
   const lamp = new THREE.SpotLight('#ffe9d2', 4300, 0, phone ? 0.98 : 0.88, 0.75); lamp.position.set(-11, 21, phone ? 20 : 15).add(O); lamp.target.position.set(0.6, 1, phone ? 8 : 2.5).add(O); lamp.castShadow = true; lamp.shadow.mapSize.setScalar(phone ? 1024 : 2048); lamp.shadow.radius = phone ? 2.5 : 4.5; lamp.shadow.bias = -0.0002; lamp.shadow.normalBias = 0.03; lamp.shadow.camera.near = 8; lamp.shadow.camera.far = 60;
   const back = new THREE.DirectionalLight('#ffb9a0', 0.7); back.position.set(14, 9, -8).add(O); back.target.position.copy(O); const fill = new THREE.DirectionalLight('#fff0e4', 0.42); fill.position.set(9, 10, 22).add(O); fill.target.position.copy(O);
   scene.add(lamp, lamp.target, back, back.target, fill, fill.target);
+  await breath();
 
   // Фон: пол плавно переходит в стену, углов нет.
   { const prof = [[60, 0], [30, 0], [12, 0], [2, 0]]; for (let i = 0; i <= 16; i++) { const a = i / 16 * PI / 2; prof.push([-2.2 - 5 * Math.sin(a), 5 - 5 * Math.cos(a)]); } prof.push([-7.2, 14], [-7.2, 40]);
@@ -93,8 +96,11 @@ export function makeWorld(opts) {
     for (let i = 0; i < prof.length; i++) { if (i) s += Math.hypot(prof[i][0] - prof[i - 1][0], prof[i][1] - prof[i - 1][1]); c.copy(cF).lerp(cW, ss(prof[i][1], 0, 3)); for (let j = 0; j < 2; j++) { P.setXYZ(i * 2 + j, j ? 70 : -70, prof[i][1], prof[i][0]); U.setXY(i * 2 + j, (j ? 70 : -70) * 0.22, s * 0.22); col.set([c.r, c.g, c.b], (i * 2 + j) * 3); } }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); mesh(g, feltMat('#ffffff', 0.45, { vertexColors: true, side: THREE.DoubleSide }), root, false); }
 
+  await breath();
+
   /* ---------- своё у мира ---------- */
-  const built = hooks.build?.({ scene, root, O, V, mesh, std, feltMat, felt, gloss, tex, rnd, hero, stage, phone, wide }) ?? {};
+  const built = (await hooks.build?.({ scene, root, O, V, mesh, std, feltMat, felt, gloss, tex, rnd, hero, stage, phone, wide })) ?? {};
+  await breath();
 
   /* ---------- слово из войлочных букв ---------- */
   const word = new THREE.Group(), letters = [], creamFelt = feltMat(opts.wordColor ?? '#fff3df', 0.5), stitch = opts.stitchColor ? std({ color: opts.stitchColor, roughness: 0.85 }) : red; root.add(word);
@@ -108,15 +114,17 @@ export function makeWorld(opts) {
         for (let k = 0; k < n; k++) { const s = (k + 0.5) / n * all; while (acc + len[i] < s) acc += len[i++]; const p = r[i], q = r[(i + 1) % r.length], d = q.clone().sub(p).normalize(), m = p.clone().addScaledVector(d, s - acc), x = m.x - d.y * 0.15 * sign, y = m.y + d.x * 0.15 * sign, near = r.some((c, j) => { const e = r[(j + 1) % r.length], w = e.clone().sub(c), f = clamp(((x - c.x) * w.x + (y - c.y) * w.y) / w.lengthSq(), 0, 1); return Math.hypot(c.x + w.x * f - x, c.y + w.y * f - y) < 0.12; }) || spots.some((q) => Math.hypot(q[0] - x, q[1] - y) < 0.17); if (!near) spots.push([x, y, Math.atan2(d.y, d.x)]); }
       }
       if (spots.length) { const st = new THREE.InstancedMesh(dash, stitch, spots.length), m = new THREE.Matrix4(); spots.forEach(([x, y, a], i) => st.setMatrixAt(i, m.makeRotationZ(a).setPosition(x, y, 0.272))); g.add(st); }
-      g.position.set((L.x - opts.word.width / 2) * size, 0, 0); g.userData = { x: g.position.x, hop: new Soft(0, 0.42, 0.28), tilt: new Soft(0, 0.5, 0.25) }; word.add(g); letters.push(g);
+      g.position.set((L.x - opts.word.width / 2) * size, 0, 0); g.userData = { x: g.position.x, hop: new Soft(0, 0.42, 0.28), tilt: new Soft(0, 0.5, 0.25) }; word.add(g); letters.push(g); await breath();
     } }
+  await breath();
 
   /* ---------- экран приложения на деревянном стенде ---------- */
   const screen = { root: new THREE.Group(), tilt: new THREE.Group(), home: V(), yaw: 0, spin: new Soft(0, 0.75, 0.28), rock: new Soft(0, 0.5, 0.25), hop: new Soft(0, 0.4, 0.3) }; root.add(screen.root); screen.root.add(screen.tilt);
-  { const w = 3.7, h = 2.42; mesh(new RoundedBoxGeometry(w + 0.2, h + 0.2, 0.17, 5, 0.08).translate(0, h / 2 + 0.24, 0), gloss({ color: '#fbf5e8', roughness: 0.5, clearcoat: 0.25 }), screen.tilt);
+  { const w = 3.7, h = 2.42; mesh(new RoundedBoxGeometry(w + 0.2, h + 0.2, 0.17, 5, 0.08).translate(0, h / 2 + 0.24, 0), gloss({ color: '#fbf5e8', roughness: 0.5, clearcoat: 0.25 }), screen.tilt); await breath();
     const t = tex(opts.shot, true); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.anisotropy = 16; const r = 0.07, s = new THREE.Shape(); s.moveTo(-w / 2 + r, 0); s.lineTo(w / 2 - r, 0); s.quadraticCurveTo(w / 2, 0, w / 2, r); s.lineTo(w / 2, h - r); s.quadraticCurveTo(w / 2, h, w / 2 - r, h); s.lineTo(-w / 2 + r, h); s.quadraticCurveTo(-w / 2, h, -w / 2, h - r); s.lineTo(-w / 2, r); s.quadraticCurveTo(-w / 2, 0, -w / 2 + r, 0);
-    const g = new THREE.ShapeGeometry(s, 6), u = g.attributes.uv, P = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, P.getX(i) / w + 0.5, P.getY(i) / h); mesh(g.translate(0, 0.24, 0.088), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), screen.tilt, false);
+    const g = new THREE.ShapeGeometry(s, 6), u = g.attributes.uv, P = g.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, P.getX(i) / w + 0.5, P.getY(i) / h); mesh(g.translate(0, 0.24, 0.088), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), screen.tilt, false); await breath();
     for (const x of [-1.2, 1.2]) mesh(new RoundedBoxGeometry(0.3, 0.2, 0.62, 4, 0.06).translate(x, 0.1, 0), wood, screen.tilt); }
+  await breath();
 
   /* ---------- раскладка ---------- */
   const layout = () => {
@@ -225,5 +233,6 @@ export function makeWorld(opts) {
     },
     debug: { ...(built.debug ?? {}), ...(hooks.debug ?? {}), island: opts.island, O, J: jointAt, joint: { at: jointAt, to: jointTo, fov: jointFov }, letters, screen, final: finalView, get veil() { return veil; }, veilMat },
   };
+  await breath();
   api.ready = Promise.all(waits); layout(); return api;
 }

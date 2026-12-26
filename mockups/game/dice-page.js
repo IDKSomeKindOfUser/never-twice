@@ -29,6 +29,7 @@ async function main() {
   const dice = await makeDice({ phone: px, seed: 1 });
   stage.scene.add(dice.root);
   dice.rest([3, 5]);
+  await dice.load(); // физика догружается до того, как страница объявит себя готовой
 
   const scenes = {};
   const roll = (name, values, planName) => {
@@ -53,6 +54,8 @@ async function main() {
   });
   // Камера ближе к правому краю поля, где кубики ложатся на стол.
   stage.look([8, 20, 34], [19.5, 0.6, 5.5], 36);
-  Object.assign(window.part, { dice, plans, makeDice, THREE });
+  // check-dice берёт новые экземпляры через part.makeDice и сразу бросает, поэтому отдаём их уже с физикой.
+  const makeLoaded = async (opts) => { const d = await makeDice(opts); await d.load(); return d; };
+  Object.assign(window.part, { dice, plans, makeDice: makeLoaded, THREE });
 }
 main();
