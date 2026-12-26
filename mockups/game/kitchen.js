@@ -551,6 +551,15 @@ async function bake(scope, stop = []) {
   }
 
   /* ---------- каждый кадр ---------- */
+  const DROP_E = [0, 5, 10, 12, 13, 14]; // остальные элементы матрицы капли постоянны (0 и 1)
+  const dropPrev = new Float64Array(rig.dropMesh.count * DROP_E.length).fill(NaN);
+  const putDrop = (i, matrix) => {
+    const e = matrix.elements, o = i * DROP_E.length;
+    let changed = false;
+    for (let k = 0; k < DROP_E.length; k++) { const v = e[DROP_E[k]]; if (dropPrev[o + k] !== v) { dropPrev[o + k] = v; changed = true; } }
+    if (changed) { rig.dropMesh.setMatrixAt(i, matrix); return true; }
+    return false;
+  };
   function step(dt, T) {
     if (!rig) return;
     lt += dt;
@@ -602,6 +611,7 @@ async function bake(scope, stop = []) {
 
     // капли
     if (pouring) { pourAcc += dt; while (pourAcc >= 0.055) { pourAcc -= 0.055; spawnDrop(false); } }
+    let dropDirty = false;
     for (let i = 0; i < rig.drops.length; i++) {
       const d = rig.drops[i];
       if (d.on) {
@@ -612,9 +622,9 @@ async function bake(scope, stop = []) {
       }
       const s = d.on ? 0.062 * d.s : 0;
       rig.pM.makeScale(s, s * (d.on ? 1.45 : 1), s).setPosition(d.on ? d.x : 0, d.on ? d.y : -50, d.on ? d.z : 0);
-      rig.dropMesh.setMatrixAt(i, rig.pM);
+      if (putDrop(i, rig.pM)) dropDirty = true;
     }
-    rig.dropMesh.instanceMatrix.needsUpdate = true;
+    if (dropDirty) rig.dropMesh.instanceMatrix.needsUpdate = true;
 
     // взгляд по сторонам, пока герой не занят делом
     if (!watering) {

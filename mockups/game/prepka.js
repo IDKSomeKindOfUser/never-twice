@@ -260,6 +260,17 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
     o.m.position.copy(p); o.m.quaternion.copy(o.q);
   };
 
+  // В матрицах зелени и капель часть элементов всегда постоянна (0 и 1), сравниваем только изменяемые.
+  const HERBS_E = [0, 2, 5, 8, 10, 12, 13, 14], DROPS_E = [0, 5, 10, 12, 13, 14];
+  const putInstance = (mesh, prev, i, matrix, idx) => {
+    const e = matrix.elements, o = i * idx.length;
+    let changed = false;
+    for (let k = 0; k < idx.length; k++) { const v = e[idx[k]]; if (prev[o + k] !== v) { prev[o + k] = v; changed = true; } }
+    if (changed) { mesh.setMatrixAt(i, matrix); return true; }
+    return false;
+  };
+  const herbsPrev = new Float64Array(bitsN * HERBS_E.length).fill(NaN), dropsPrev = new Float64Array(dropN * DROPS_E.length).fill(NaN);
+
   const live = (dt) => { // жизнь мира
     T += dt; clock += dt; while (events.length && clock >= events[0][0]) events.shift()[1]();
     // Мешает не как мотор: на дальней стороне круга тянет чуть медленнее.
@@ -277,8 +288,10 @@ diffuseColor.rgb = mix(vec3(.72, .115, .012), vec3(.93, .27, .04), smoothstep(.2
     left.aim(t1.set(1.06, RIM_Y + 0.3 + 0.015 * Math.sin(a * 2), -1.6).add(O)); left.target.lerpVectors(left.rest, t2.copy(left.target), kl); left.target.y += 0.28 * Math.sin(PI * kl); left.place(g);
     right.hand.quaternion.slerpQuaternions(q1.identity(), q2.setFromUnitVectors(up, dir), kr);
     const n = Math.max(1, Math.ceil(dt * 120 - 0.01)); for (let i = 0; i < n; i++) for (const o of vegs) vegStep(o, dt / n);
-    bits.forEach((b, i) => { b.a += spinAt(b.r) * dt; let x = Math.cos(b.a) * b.r, z = Math.sin(b.a) * b.r; const dx = x - bowl.x, dz = z - bowl.z, d = Math.hypot(dx, dz) || 1e-3, f = 0.2 * Math.exp(-d * d * 9) / d; x += dx * f; z += dz * f; m4.makeRotationFromEuler(eu.set(0, b.y - b.a, 0)).scale(t1.setScalar(b.s)).setPosition(x, level(x, z) + 0.022 + 0.02 * Math.exp(-d * d * 12), z); herbs.setMatrixAt(i, m4); }); herbs.instanceMatrix.needsUpdate = true;
-    drop.forEach((d, i) => { if (d.s > 0) { d.v.y -= 8.2 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < SOUP_Y - 0.08 && d.v.y < 0) { d.s = 0; d.p.y = -9; } } m4.makeScale(d.s, d.s * (1 + 0.12 * Math.min(4, Math.abs(d.v.y))), d.s).setPosition(d.p); drops.setMatrixAt(i, m4); }); drops.instanceMatrix.needsUpdate = true;
+    let herbsDirty = false;
+    bits.forEach((b, i) => { b.a += spinAt(b.r) * dt; let x = Math.cos(b.a) * b.r, z = Math.sin(b.a) * b.r; const dx = x - bowl.x, dz = z - bowl.z, d = Math.hypot(dx, dz) || 1e-3, f = 0.2 * Math.exp(-d * d * 9) / d; x += dx * f; z += dz * f; m4.makeRotationFromEuler(eu.set(0, b.y - b.a, 0)).scale(t1.setScalar(b.s)).setPosition(x, level(x, z) + 0.022 + 0.02 * Math.exp(-d * d * 12), z); if (putInstance(herbs, herbsPrev, i, m4, HERBS_E)) herbsDirty = true; }); if (herbsDirty) herbs.instanceMatrix.needsUpdate = true;
+    let dropsDirty = false;
+    drop.forEach((d, i) => { if (d.s > 0) { d.v.y -= 8.2 * dt; d.p.addScaledVector(d.v, dt); if (d.p.y < SOUP_Y - 0.08 && d.v.y < 0) { d.s = 0; d.p.y = -9; } } m4.makeScale(d.s, d.s * (1 + 0.12 * Math.min(4, Math.abs(d.v.y))), d.s).setPosition(d.p); if (putInstance(drops, dropsPrev, i, m4, DROPS_E)) dropsDirty = true; }); if (dropsDirty) drops.instanceMatrix.needsUpdate = true;
     for (const l of letters) { const u = l.userData; l.position.set(u.x, u.hop.update(dt), 0); l.rotation.z = u.tilt.update(dt); }
     screen.root.rotation.y = screen.yaw + screen.spin.update(dt); screen.tilt.rotation.x = -0.09 + screen.rock.update(dt); screen.root.position.y = screen.home.y + Math.max(0, screen.hop.update(dt));
   };

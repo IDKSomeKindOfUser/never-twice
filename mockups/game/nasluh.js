@@ -248,8 +248,10 @@ function buildPegs(cfg, M, rnd) {
   stems.castShadow = false; stems.receiveShadow = true; caps.castShadow = true; caps.receiveShadow = true;
   stems.frustumCulled = caps.frustumCulled = false; // колышки двигаются, а границу группы three считает один раз: у края экрана они пропадали
   for (let i = 0; i < list.length; i++) caps.setColorAt(i, list[i].base);
+  caps.instanceColor.needsUpdate = true;
   stems.instanceMatrix.setUsage(THREE.DynamicDrawUsage); caps.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  return { list, map, cols, rows, stems, caps, source: { x: sx, z: sz }, dmax, dmin, pX: new Float32Array(list.length), pV: new Float32Array(list.length) };
+  const lastM = new Float32Array(list.length).fill(NaN), lastCol = new Float64Array(list.length).fill(-1);
+  return { list, map, cols, rows, stems, caps, lastM, lastCol, source: { x: sx, z: sz }, dmax, dmin, pX: new Float32Array(list.length), pV: new Float32Array(list.length) };
 }
 
 /* ---------- катушка ---------- */
@@ -768,6 +770,9 @@ export async function makeNasluh({ stage, phone = stage.phone, hero }) {
     }
     const bAmp = BURST_AMP / GAIN_RING, wAmp = WAVE_AMP / GAIN_WAVE;
     const L = state.liftBuf, list = S.pegs.list, pX = S.pegs.pX, pV = S.pegs.pV;
+    const stems = S.pegs.stems, caps = S.pegs.caps, lastM = S.pegs.lastM, lastCol = S.pegs.lastCol;
+    const colArr = caps.instanceColor ? caps.instanceColor.array : null;
+    let mMn = list.length, mMx = -1, cMn = list.length, cMx = -1;
     const nSub = dt > 0 ? Math.max(1, Math.ceil(dt * 240)) : 0, hh = nSub ? dt / nSub : 0;
     const Wp2 = (2 * PI * F_PEG) ** 2, kP = 2 * Z_PEG_HAT * (2 * PI * F_PEG), R2c = RING_W * RING_W, W2c = WAVE_W * WAVE_W;
     for (let i = 0; i < list.length; i++) {
@@ -791,14 +796,27 @@ export async function makeNasluh({ stage, phone = stage.phone, hero }) {
       for (let k = 0; k < S.press.length; k++) { const e = S.press[k]; if (e.k === p.k) { const a = T - e.t0; if (a >= 0 && a < PRESS_LIFE) press += curveAt(PRESS_T, PRESS_V, a); } }
       const liftN = softcap(x + ln) + press;
       L[i] = liftN;
-      const y = PEG_REST + liftN * STEM_H + p.hOff;
-      tV.set(p.x, y, p.z); pegMat.compose(tV, p.quat, tS.setScalar(p.s));
-      S.pegs.stems.setMatrixAt(i, pegMat); S.pegs.caps.setMatrixAt(i, pegMat);
+      const y = PEG_REST + liftN * STEM_H + p.hOff, yf = Math.fround(y);
+      if (yf !== lastM[i]) {
+        lastM[i] = yf;
+        tV.set(p.x, y, p.z); pegMat.compose(tV, p.quat, tS.setScalar(p.s));
+        stems.setMatrixAt(i, pegMat); caps.setMatrixAt(i, pegMat);
+        if (i < mMn) mMn = i; if (i > mMx) mMx = i;
+      }
       // цвет шляпки: тон дорожки плавно проявляется вместе с подъёмом
-      if (p.lane >= 0 && lt > 0.0005) { colTmp.lerpColors(p.base, S.laneCols[p.lane], lt); S.pegs.caps.setColorAt(i, colTmp); }
-      else S.pegs.caps.setColorAt(i, p.base);
+      const cLt = p.lane >= 0 && lt > 0.0005 ? lt : 0;
+      if (cLt !== lastCol[i]) {
+        lastCol[i] = cLt;
+        if (cLt) colTmp.lerpColors(p.base, S.laneCols[p.lane], cLt); else colTmp.copy(p.base);
+        const o = i * 3;
+        if (colArr && (Math.fround(colTmp.r) !== colArr[o] || Math.fround(colTmp.g) !== colArr[o + 1] || Math.fround(colTmp.b) !== colArr[o + 2])) {
+          caps.setColorAt(i, colTmp);
+          if (i < cMn) cMn = i; if (i > cMx) cMx = i;
+        }
+      }
     }
-    S.pegs.stems.instanceMatrix.needsUpdate = true; S.pegs.caps.instanceMatrix.needsUpdate = true; if (S.pegs.caps.instanceColor) S.pegs.caps.instanceColor.needsUpdate = true;
+    if (mMx >= 0) { const a = mMn * 16, c = (mMx - mMn + 1) * 16; stems.instanceMatrix.addUpdateRange(a, c); caps.instanceMatrix.addUpdateRange(a, c); stems.instanceMatrix.needsUpdate = true; caps.instanceMatrix.needsUpdate = true; }
+    if (cMx >= 0 && caps.instanceColor) { caps.instanceColor.addUpdateRange(cMn * 3, (cMx - cMn + 1) * 3); caps.instanceColor.needsUpdate = true; }
 
     // спицы и кисти: движение из гармоник петли 1.35 с, скорость и ускорение непрерывны
     const C = S.C, nA = state.needleA, nB = state.needleB;

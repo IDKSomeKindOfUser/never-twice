@@ -244,9 +244,15 @@ export async function makeBoard({ stage, phone = stage.phone }) {
     if (u >= RISE && !it.landed) { it.landed = true; if (!mute) landSnd(it, t); }
   }
   const END = Math.max(...items.map((i) => i.delay)) + RISE;
+  function syncMatrix(d, matrix) {
+    const e = matrix.elements, prev = d.prev ?? (d.prev = new Float64Array(16).fill(NaN));
+    let changed = false;
+    for (let k = 0; k < 16; k++) { const v = e[k]; if (prev[k] !== v) { prev[k] = v; changed = true; } }
+    if (changed) d.batch.setMatrixAt(d.id, matrix);
+  }
   function sync() {
     root.updateMatrixWorld();
-    for (const it of items) for (const d of it.draws) { d.batch.setVisibleAt(d.id, it.lift.visible); d.batch.setMatrixAt(d.id, d.node.matrixWorld); }
+    for (const it of items) for (const d of it.draws) { d.batch.setVisibleAt(d.id, it.lift.visible); syncMatrix(d, d.node.matrixWorld); }
   }
   function appear() {
     if (rising) return rising.promise;

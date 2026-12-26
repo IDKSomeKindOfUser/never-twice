@@ -433,6 +433,7 @@ export async function makeBishkek({ stage, phone = stage.phone, hero }) {
     sun: { spotI: 3500, spotC: [1.0, 0.604, 0.361], dI: [1.0, 0.34], dC: [[1.0, 0.541, 0.361], [1.0, 0.851, 0.722]], bg: [0.878, 0.541, 0.439], env: 0.24 },
     night: { spotI: 1350, spotC: [0.58, 0.68, 1.0], dI: [0.22, 0.2], dC: [[0.4, 0.48, 0.85], [0.52, 0.6, 0.92]], bg: [0.07, 0.09, 0.2], env: 0.16 },
   };
+  let bgR, bgG, bgB;
   const updateLight = () => {
     if (!W.lights) return;
     const h = hourFix !== null ? hourFix : (W.todB / 3600) % 24;
@@ -449,10 +450,12 @@ export async function makeBishkek({ stage, phone = stage.phone, hero }) {
     W.scene.environmentIntensity = D.env * dayK + S.env * sunK + N.env * nightK;
     // Задник мира — та же войлочная стена: красим её вершины под время суток.
     if (W.backdrop) {
-      const a = W.backdrop.geometry.attributes.color, arr = a.array, base = W.bgBase;
       const mR = dayK + 1.0 * sunK + 0.16 * nightK, mG = dayK + 0.8 * sunK + 0.21 * nightK, mB = dayK + 0.72 * sunK + 0.48 * nightK;
-      for (let i = 0; i < arr.length; i += 3) { arr[i] = base[i] * mR; arr[i + 1] = base[i + 1] * mG; arr[i + 2] = base[i + 2] * mB; }
-      a.needsUpdate = true;
+      if (mR !== bgR || mG !== bgG || mB !== bgB) {
+        const a = W.backdrop.geometry.attributes.color, arr = a.array, base = W.bgBase;
+        for (let i = 0; i < arr.length; i += 3) { arr[i] = base[i] * mR; arr[i + 1] = base[i + 1] * mG; arr[i + 2] = base[i + 2] * mB; }
+        a.needsUpdate = true; bgR = mR; bgG = mG; bgB = mB;
+      }
     }
     W.moonMat.opacity = nightK; W.haloMat.opacity = 0.16 * nightK; W.moon.visible = nightK > 0.01;
     W.moonLight.intensity = 1.05 * nightK; W.doorLight.intensity = 20 * nightK;

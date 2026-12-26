@@ -327,7 +327,9 @@ function buildRope(parent, cfg, phone, z = 0.178) {
   const line = { ...cfg, srcItems: cfg.items, z, seg, rad, rows, cols, geo, mesh: m, items: [], countS: new Glide(0), extra: new Spring(0, 1.35, 0.42), load: 0, sagCur: SAG0 };
   line.sagAt = (count = line.countS.x, extra = line.extra.x) => SAG0 * (1 + WEIGHT * count + extra);
   line.yAt = (x, sag) => { const u = (x - line.left) / (line.right - line.left) * 2 - 1; return line.height - sag * (1 - u * u); };
+  let lastSag = NaN;
   line.update = (sag) => {
+    if (sag === lastSag) return; lastSag = sag;
     const { left, right, height, z: zz } = line; let k = 0;
     for (let i = 0; i < rows; i++) {
       const s = i / seg, u = s * 2 - 1, x = left + (right - left) * s, y = height - sag * (1 - u * u), slope = 4 * sag * u / (right - left), n = 1 / Math.sqrt(1 + slope * slope), nx = -slope * n, ny = n;

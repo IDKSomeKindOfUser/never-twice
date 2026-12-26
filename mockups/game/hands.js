@@ -30,13 +30,14 @@ const LAG = [0, 0.05, 0.05, 0.11, 0.1, 0.17, 0.15, 0.23, 0.04, 0.09, 0.04, 0.02,
 
 /** Несколько чисел, которые идут к цели полиномом пятой степени из любого текущего состояния: скорость и ускорение не рвутся даже при смене цели на ходу. */
 class Glide {
-  constructor(x) { this.n = x.length; this.x = [...x]; this.v = this.x.map(() => 0); this.a = this.x.map(() => 0); this.goal = [...x]; this.c = this.x.map(() => [0, 0, 0, 0, 0, 0]); this.T = this.x.map(() => 1); this.t = 1e9; }
+  constructor(x) { this.n = x.length; this.x = [...x]; this.v = this.x.map(() => 0); this.a = this.x.map(() => 0); this.goal = [...x]; this.c = this.x.map(() => [0, 0, 0, 0, 0, 0]); this.T = this.x.map(() => 1); this.maxT = 1; this.t = 1e9; }
   to(goal, time, lag) {
+    let maxT = 0;
     for (let i = 0; i < this.n; i++) {
       const T = Math.max(0.02, time * (1 + (lag ? lag[i] : 0))), D = goal[i] - this.x[i], V = this.v[i] * T, A = this.a[i] * T * T, c = this.c[i];
-      c[0] = this.x[i]; c[1] = V; c[2] = A / 2; c[3] = 10 * D - 6 * V - 1.5 * A; c[4] = -15 * D + 8 * V + 1.5 * A; c[5] = 6 * D - 3 * V - 0.5 * A; this.T[i] = T; this.goal[i] = goal[i];
+      c[0] = this.x[i]; c[1] = V; c[2] = A / 2; c[3] = 10 * D - 6 * V - 1.5 * A; c[4] = -15 * D + 8 * V + 1.5 * A; c[5] = 6 * D - 3 * V - 0.5 * A; this.T[i] = T; this.goal[i] = goal[i]; maxT = Math.max(maxT, T);
     }
-    this.t = 0; return this;
+    this.maxT = maxT; this.t = 0; return this;
   }
   set(x) { for (let i = 0; i < this.n; i++) { this.x[i] = this.goal[i] = x[i]; this.v[i] = this.a[i] = 0; } this.t = 1e9; return this; }
   update(dt) {
@@ -50,7 +51,7 @@ class Glide {
     }
     return this.x;
   }
-  get done() { return this.t >= Math.max(...this.T); }
+  get done() { return this.t >= this.maxT; }
 }
 
 /* ---- геометрия ---- */
@@ -128,6 +129,9 @@ function sleeveMaterial(tex) {
 
 /* ---- одна рука ---- */
 const _v = new V3(), _w = new V3(), _q = new Q(), _q2 = new Q(), _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), ONE = new V3(1, 1, 1);
+const _g0 = new V3(), _g1 = new V3(), _g4 = new V3(), _wristL = new V3(), _chain = [], _rx = new V3(0, -1, 0);
+const _setBone = (b, ax, a, left) => mirQ(b.quaternion.setFromAxisAngle(ax, a), left);
+const _arm = { p: new V3(), e: new V3(), d0: new V3(), d: new V3(), g: new V3(), up: new V3(), X: new V3(), Y: new V3(), Z: new V3(), zh: new V3(), rX: new V3(), rZ: new V3() };
 class Hand {
   constructor(left, mats, phone) {
     this.left = left; this.side = left ? -1 : 1; this.root = new THREE.Group(); this.root.name = left ? 'левая рука' : 'правая рука';
@@ -149,19 +153,28 @@ class Hand {
     sl.bind(new THREE.Skeleton(this.sb, this.sb.map((_, k) => new THREE.Matrix4().makeTranslation(0, rest(k), 0))), new THREE.Matrix4());
     // состояние
     this.home = { pos: new V3(this.side * 15, 1, 44), quat: aim(new V3(-0.25 * this.side, 0.1, -1), new V3(0, -1, 0)) };
-    this.base = new Glide([...this.home.pos.toArray(), ...this.home.quat.toArray()]); this.fing = new Glide(pack(POSES.rest)); this.job = null; this.wait = null;
+    this.base = new Glide([...this.home.pos.toArray(), ...this.home.quat.toArray()]); this.fing = new Glide(pack(POSES.rest)); this.job = null; this.wait = null; this._goal = new Array(7);
     this.elbow = null; this.shoulder = new V3(this.side * 26, 7, 58); this.elb = new SpringV3(this.elbowGoal(new V3()).sub(this.home.pos), 0.42, 0.9); // смещение локтя от запястья: рука не может обогнать свой локоть
     this.drag = new Spring(0, 0.34, 0.6); this.dragW = new Spring(0, 0.4, 0.75); this.t = left ? 1.7 : 0; this.twist = 0; this.pos = new V3(); this.quat = new Q(); this.settle(0); this.park();
   }
   pad(k) { const p = RIG.pads[k].p; return new V3(p[0] * this.side, p[1], p[2]); }
   /* --- команды --- */
-  goalOf(pos, quat) { const x = this.base.x, p = pos ? (pos.isVector3 ? pos.toArray() : [...pos]) : x.slice(0, 3); let q = quat ? (quat.isQuaternion ? quat.toArray() : [...quat]) : this.base.goal.slice(3); if (q[0] * x[3] + q[1] * x[4] + q[2] * x[5] + q[3] * x[6] < 0) q = q.map((c) => -c); return [...p, ...q]; }
+  goalOf(pos, quat, out = new Array(7)) {
+    const x = this.base.x;
+    if (pos) { if (pos.isVector3) { out[0] = pos.x; out[1] = pos.y; out[2] = pos.z; } else { out[0] = pos[0]; out[1] = pos[1]; out[2] = pos[2]; } }
+    else { out[0] = x[0]; out[1] = x[1]; out[2] = x[2]; }
+    let qx, qy, qz, qw;
+    if (quat) { if (quat.isQuaternion) { qx = quat.x; qy = quat.y; qz = quat.z; qw = quat.w; } else { qx = quat[0]; qy = quat[1]; qz = quat[2]; qw = quat[3]; } }
+    else { const g = this.base.goal; qx = g[3]; qy = g[4]; qz = g[5]; qw = g[6]; }
+    if (qx * x[3] + qy * x[4] + qz * x[5] + qw * x[6] < 0) { qx = -qx; qy = -qy; qz = -qz; qw = -qw; }
+    out[3] = qx; out[4] = qy; out[5] = qz; out[6] = qw; return out;
+  }
   interrupt() { const w = this.wait, j = this.job; this.wait = this.job = null; w?.(false); j?.done(false); }
   /** Отвести запястье в точку. Обещание: true, когда рука пришла; false, если дали другую команду. */
   move(pos, quat, time = 0.6) { this.wake(); this.interrupt(); this.base.to(this.goalOf(pos, quat), time); return new Promise((r) => { this.wait = r; }); }
   /** Вести запястье по функции времени. Начало подхватывается с текущего места и скорости. */
   follow(f, dur) {
-    this.wake(); this.interrupt(); const B = this.base, at = (t) => { const r = f(t); return this.goalOf(r.pos, r.quat); }, e = 1 / 240, a = at(0), b = at(Math.min(dur, e)), c = at(Math.min(dur, 2 * e)), off = new Glide(B.x.map((x, i) => x - a[i]));
+    this.wake(); this.interrupt(); const B = this.base, at = (t, out = this._goal) => { const r = f(t); return this.goalOf(r.pos, r.quat, out); }, e = 1 / 240, a = at(0, []), b = at(Math.min(dur, e), []), c = at(Math.min(dur, 2 * e), []), off = new Glide(B.x.map((x, i) => x - a[i]));
     off.v = B.v.map((v, i) => v - (b[i] - a[i]) / e); off.a = B.a.map((v, i) => v - (c[i] - 2 * b[i] + a[i]) / (e * e)); off.to(a.map(() => 0), Math.min(0.4, dur * 0.6));
     return new Promise((done) => { this.job = { t: 0, dur, at, off, done }; });
   }
@@ -173,24 +186,43 @@ class Hand {
   /** Щепоть под предмет шириной d (в единицах сцены). */
   pinch(d = 1.8, time = 0.3) { return this.pose(pinchPose(d), time); }
   /** Где должно стоять запястье, чтобы точка хвата пришла в point. pose: поза, в которой держим. */
-  wristFor(point, quat, p = null) { const g = p == null ? this.fing.goal : this.resolvePose(p); this.fk(g, 0, 0); const l = this.gripAt(g[14], new V3()); this.fk(this.fing.x, this.drag.x, this.dragW.x); return new V3().copy(point).sub(l.applyQuaternion(quat)); }
+  wristFor(point, quat, p = null) { const g = p == null ? this.fing.goal : this.resolvePose(p); this.fk(g, 0, 0); const l = this.gripAt(g[14], _wristL); this.fk(this.fing.x, this.drag.x, this.dragW.x); return new V3().copy(point).sub(l.applyQuaternion(quat)); }
   place(pos, quat) { if (this.parked) this.show(); this.interrupt(); this.base.set(this.goalOf(pos, quat)); this.drag.set(0); this.dragW.set(0); this.settle(0); this.elb.set(this.elbowGoal(new V3()).sub(this.pos)); this.settle(0); return this; }
-  hide() { this.root.visible = false; this.parked = false; return this; }
-  show() { this.root.visible = true; this.parked = false; return this; }
+  hide() { if (this.parked && this._parkSkipped) this.syncPark(); this.root.visible = false; this.parked = false; this._parkSkipped = false; return this; }
+  show() { const was = this.parked; this.root.visible = true; this.parked = false; if (was && this._parkSkipped) this.syncPark(); this._parkSkipped = false; return this; }
   /** Убрать за нижний край кадра. Рука не рисуется, пока не получит move, follow или place. */
-  park() { this.elbow = null; this.place(this.home.pos, this.home.quat); this.fing.set(pack(POSES.rest)); this.root.visible = false; this.parked = true; return this; }
-  wake() { if (this.parked) { this.parked = false; this.root.visible = true; this.place(this.home.pos, this.home.quat); } }
+  park() { this.elbow = null; this.place(this.home.pos, this.home.quat); this.fing.set(pack(POSES.rest)); this.root.visible = false; this.parked = true; this._parkSkipped = false; this._parkZ = this.shoulder.z; this._parkHomeZ = this.home.pos.z; this._parkElbow = this.elbow; this._parkElbSettled = true; return this; }
+  wake() { if (this.parked) { this.show(); this.place(this.home.pos, this.home.quat); } }
+  /** Довести кисть и рукав до состояния последнего кадра, пропущенного в покое. */
+  syncPark() { this.settle(this.fing.x[13]); this.arm(); }
   finish() {
+    if (this.parked && this._parkSkipped) this.syncPark();
+    this._parkSkipped = false;
     const j = this.job, w = this.wait; this.job = this.wait = null; if (j) this.base.set(j.at(j.dur === Infinity ? j.t : j.dur)); else this.base.set(this.base.goal);
     this.fing.set(this.fing.goal); this.drag.set(0); this.dragW.set(0); this.settle(0); this.elb.set(this.elbowGoal(new V3()).sub(this.pos)); this.settle(0); j?.done(true); w?.(true);
   }
   /* --- кадр --- */
   update(dt) {
     if (dt <= 0) return; this.t += dt; const B = this.base; let end = null;
+    if (this.parked && !this.job && !this.wait) {
+      const quiet = this._parkZ === this.shoulder.z && this._parkHomeZ === this.home.pos.z && this._parkElbow === this.elbow && this._parkElbSettled
+        && B.done && this.fing.done && this.drag.x === 0 && this.drag.v === 0 && this.drag.goal === 0 && this.dragW.x === 0 && this.dragW.v === 0 && this.dragW.goal === 0;
+      if (quiet) { this._parkSkipped = true; return; }
+      B.update(dt); this.fing.update(dt);
+      _q.set(B.x[3], B.x[4], B.x[5], B.x[6]).normalize(); _v.set(0, 0, 1).applyQuaternion(_q); const push = clamp(-(B.a[0] * _v.x + B.a[1] * _v.y + B.a[2] * _v.z), -400, 400);
+      this.drag.to(push * 0.0011); this.dragW.to(push * 0.00045); this.drag.update(dt); this.dragW.update(dt);
+      this.pos.set(B.x[0], B.x[1], B.x[2]);
+      const ex = this.elb.value.x, ey = this.elb.value.y, ez = this.elb.value.z;
+      this.elb.to(this.elbowGoal(_w).sub(this.pos)); this.elb.update(dt);
+      this._parkZ = this.shoulder.z; this._parkHomeZ = this.home.pos.z; this._parkElbow = this.elbow;
+      this._parkElbSettled = this.elb.value.x === ex && this.elb.value.y === ey && this.elb.value.z === ez;
+      this._parkSkipped = true; return;
+    }
+    if (this.parked) this._parkSkipped = false;
     if (this.job) {
       const j = this.job; j.t = Math.min(j.dur, j.t + dt); const g = j.at(j.t), o = j.off.update(dt);
       for (let i = 0; i < 7; i++) { const x = g[i] + o[i], v = (x - B.x[i]) / dt; B.a[i] = (v - B.v[i]) / dt; B.v[i] = v; B.x[i] = x; }
-      if (j.t >= j.dur) { this.job = null; if (Math.hypot(...B.v.slice(0, 3)) > 0.05 || Math.hypot(...B.v.slice(3)) > 0.01) B.to(g, 0.35); else { B.set(g); } end = j.done; }
+      if (j.t >= j.dur) { this.job = null; if (Math.hypot(B.v[0], B.v[1], B.v[2]) > 0.05 || Math.hypot(B.v[3], B.v[4], B.v[5], B.v[6]) > 0.01) B.to(g, 0.35); else { B.set(g); } end = j.done; }
     } else { B.update(dt); if (this.wait && B.done) { end = this.wait; this.wait = null; } }
     this.fing.update(dt);
     // инерция: пальцы и кисть отстают от запястья
@@ -207,30 +239,38 @@ class Hand {
   }
   /** Повороты костей из каналов позы. */
   fk(g, drag, dragW, live = 0) {
-    const L = this.left, set = (b, ax, a) => mirQ(b.quaternion.setFromAxisAngle(ax, a), L);
-    set(this.hand, AX, g[12] + dragW);
-    this.joints.forEach((j, k) => {
-      const br = live * 0.018 * Math.sin(this.t * 1.55 - 0.5 - k * 0.35), a = g[k * 2] + br + drag * (0.8 + k * 0.12), b = Math.max(-0.12, g[k * 2 + 1] + br + drag * 0.7);
-      _q2.setFromAxisAngle(AZ, g[11] * (k - 1.2)); j.b[0].quaternion.setFromAxisAngle(j.axis, a).premultiply(_q2); mirQ(j.b[0].quaternion, L); set(j.b[1], j.axis, b); set(j.b[2], j.axis, b * 0.65);
-    });
-    const T = this.thumb; _q2.setFromAxisAngle(AZ, g[10]); T.b[0].quaternion.setFromAxisAngle(_v.set(0, 1, 0), -g[8] - drag * 0.3).multiply(_q2); mirQ(T.b[0].quaternion, L); set(T.b[1], T.axis, g[9] + drag * 0.3); set(T.b[2], T.axis, g[9] + drag * 0.3);
+    const L = this.left, J = this.joints;
+    _setBone(this.hand, AX, g[12] + dragW, L);
+    for (let k = 0; k < J.length; k++) {
+      const j = J[k], br = live * 0.018 * Math.sin(this.t * 1.55 - 0.5 - k * 0.35), a = g[k * 2] + br + drag * (0.8 + k * 0.12), b = Math.max(-0.12, g[k * 2 + 1] + br + drag * 0.7);
+      _q2.setFromAxisAngle(AZ, g[11] * (k - 1.2)); j.b[0].quaternion.setFromAxisAngle(j.axis, a).premultiply(_q2); mirQ(j.b[0].quaternion, L); _setBone(j.b[1], j.axis, b, L); _setBone(j.b[2], j.axis, b * 0.65, L);
+    }
+    const T = this.thumb; _q2.setFromAxisAngle(AZ, g[10]); T.b[0].quaternion.setFromAxisAngle(_v.set(0, 1, 0), -g[8] - drag * 0.3).multiply(_q2); mirQ(T.b[0].quaternion, L); _setBone(T.b[1], T.axis, g[9] + drag * 0.3, L); _setBone(T.b[2], T.axis, g[9] + drag * 0.3, L);
   }
   /** Подушечка пальца в осях запястья, в единицах сцены: 0..3 пальцы, 4 большой. */
-  tipAt(k, out) { const j = k < 4 ? this.joints[k] : this.thumb; _m.compose(this.hand.position, this.hand.quaternion, ONE); let b = j.b[0]; const chain = []; for (let p = b.parent; p && p !== this.hand; p = p.parent) chain.unshift(p); for (const p of chain) _m.multiply(_m2.compose(p.position, p.quaternion, ONE)); for (b of j.b) _m.multiply(_m2.compose(b.position, b.quaternion, ONE)); out.copy(j.tip); return out.applyMatrix4(_m).multiplyScalar(HAND); }
-  gripAt(palm, out) { const a = this.tipAt(0, new V3()), b = this.tipAt(1, new V3()), t = this.tipAt(4, new V3()); a.lerp(b, 0.4).lerp(t, 0.5); out.set(0.02 * this.side, 0.95, 0.42).multiplyScalar(HAND).applyQuaternion(this.hand.quaternion); return out.lerp(a, 1 - palm); }
+  tipAt(k, out) {
+    const j = k < 4 ? this.joints[k] : this.thumb, b = j.b[0];
+    _m.compose(this.hand.position, this.hand.quaternion, ONE);
+    _chain.length = 0; for (let p = b.parent; p && p !== this.hand; p = p.parent) _chain.push(p);
+    for (let i = _chain.length - 1; i >= 0; i--) { const p = _chain[i]; _m.multiply(_m2.compose(p.position, p.quaternion, ONE)); }
+    for (let i = 0; i < j.b.length; i++) { const bone = j.b[i]; _m.multiply(_m2.compose(bone.position, bone.quaternion, ONE)); }
+    out.copy(j.tip); return out.applyMatrix4(_m).multiplyScalar(HAND);
+  }
+  gripAt(palm, out) { const a = this.tipAt(0, _g0), b = this.tipAt(1, _g1), t = this.tipAt(4, _g4); a.lerp(b, 0.4).lerp(t, 0.5); out.set(0.02 * this.side, 0.95, 0.42).multiplyScalar(HAND).applyQuaternion(this.hand.quaternion); return out.lerp(a, 1 - palm); }
   /** Рукав: направление плавно переходит от запястья к локтю, скрутка затухает к локтю. */
   arm() {
-    const nq = this.node.quaternion, down = _w.set(0, -1, 0).applyQuaternion(nq), p = new V3().copy(this.node.position), e = new V3().copy(p).add(this.elb.value), d0 = new V3().copy(e).sub(p).normalize().lerp(down, 0.5).normalize(), d = new V3().copy(d0), g = new V3(), up = new V3(0, 0, 1).applyQuaternion(nq), X = new V3(), Y = new V3(), Z = new V3();
+    const A = _arm, p = A.p, e = A.e, d0 = A.d0, d = A.d, g = A.g, up = A.up, X = A.X, Y = A.Y, Z = A.Z, rx = _rx;
+    const nq = this.node.quaternion, down = _w.set(0, -1, 0).applyQuaternion(nq);
+    p.copy(this.node.position); e.copy(p).add(this.elb.value); d0.copy(e).sub(p).normalize().lerp(down, 0.5).normalize(); d.copy(d0); up.set(0, 0, 1).applyQuaternion(nq);
     // предплечье кисти смотрит туда же, куда резинка
     this.fore.quaternion.setFromUnitVectors(_v.copy(down), d0).multiply(nq).premultiply(_q2.copy(nq).invert());
     // скрутка запястья относительно спокойного предплечья, без перескока через пол-оборота
-    const frame = (dir, ref, out) => { Y.copy(dir).negate(); X.crossVectors(Y, ref).normalize(); Z.crossVectors(X, Y); return out.setFromRotationMatrix(_m.makeBasis(X, Y, Z)); };
-    X.crossVectors(_v.copy(d0).negate(), up).normalize(); const zh = new V3().crossVectors(X, _v); const rx = new V3(0, -1, 0); const rX = new V3().crossVectors(_v, rx).normalize(), rZ = new V3().crossVectors(rX, _v); let tw = Math.atan2(zh.dot(rX), zh.dot(rZ)); while (tw - this.twist > Math.PI) tw -= 2 * Math.PI; while (tw - this.twist < -Math.PI) tw += 2 * Math.PI; this.twist = tw;
+    X.crossVectors(_v.copy(d0).negate(), up).normalize(); A.zh.crossVectors(X, _v); A.rX.crossVectors(_v, rx).normalize(); A.rZ.crossVectors(A.rX, _v); let tw = Math.atan2(A.zh.dot(A.rX), A.zh.dot(A.rZ)); while (tw - this.twist > Math.PI) tw -= 2 * Math.PI; while (tw - this.twist < -Math.PI) tw += 2 * Math.PI; this.twist = tw;
     let s = 0; p.addScaledVector(d0, 0);
     for (let k = 0; k < NB; k++) {
       const to = k ? this.rest[k] + CUFF : CUFF, m = 4, h = (to - s) / m;
       for (let i = 0; i < m; i++) { g.copy(e).sub(p); const near = 0.5 * ss(g.length(), 3, 10) * (1 - ss(s, 18, 24)); if (near > 0) d.lerp(_v.copy(d0).lerp(g.normalize(), ss(s, CUFF + 1, 15)), near).normalize(); p.addScaledVector(d, h); s += h; }
-      frame(d, rx, this.sb[k].quaternion); this.sb[k].quaternion.multiply(_q2.setFromAxisAngle(_v.set(0, 1, 0), tw * (1 - 0.65 * ss(s, 4, 30)))); this.sb[k].position.copy(p);
+      Y.copy(d).negate(); X.crossVectors(Y, rx).normalize(); Z.crossVectors(X, Y); this.sb[k].quaternion.setFromRotationMatrix(_m.makeBasis(X, Y, Z)); this.sb[k].quaternion.multiply(_q2.setFromAxisAngle(_v.set(0, 1, 0), tw * (1 - 0.65 * ss(s, 4, 30)))); this.sb[k].position.copy(p);
     }
   }
 }
