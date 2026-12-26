@@ -264,9 +264,9 @@ for (const [W, H] of SIZES) {
 
 // ---- 4. Карточки stack, night, bishkek: тексты, цвет острова, контраст, строка setNote без прыжка.
 const CARD = {
-  stack: { title: 'Stack', lead: 'What I work with.', text: 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, Docker. Touch a thing on the line.', more: '', note: 'React', accent: 'rgb(11, 107, 74)' },
+  stack: { title: 'Stack', lead: 'What I work with.', text: 'TypeScript, React, Next.js, Node.js, Python, PostgreSQL, Supabase, PHP. Touch a thing on the line.', more: '', note: 'React', accent: 'rgb(11, 107, 74)' },
   night: { title: 'Up late since 2018', lead: '', text: 'In 2018 I saw how real programmers work, and I wanted to do that too. So I started staying up at night, chasing bugs in my first projects.', more: 'There are three on this screen. Grab the flashlight.', note: '2 of 3', accent: 'rgb(38, 42, 94)' },
-  bishkek: { title: 'Bishkek', lead: '', text: "I'm Alisher, 23, a full-stack developer from Bishkek, Kyrgyzstan. The clock shows my time.", more: '', note: '', accent: 'rgb(242, 164, 143)' },
+  bishkek: { title: 'Bishkek', lead: '', text: "I'm Alisher, 23, a full-stack developer from Bishkek, Kyrgyzstan. The top clock shows my time, the bottom one yours.", more: '', note: '', accent: 'rgb(242, 164, 143)' },
 };
 for (const [W, H] of [[1440, 900], [375, 812]]) {
   const tag = `cards ${W}x${H}`; console.log(`\n== ${tag} ==`);

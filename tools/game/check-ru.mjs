@@ -1,7 +1,7 @@
 // Русский интерфейс: node tools/game/check-ru.mjs. Ищет непереведённый текст, вылезшие кнопки и ошибки. Кадры в .work/ru/ui/.
 import { chromium } from 'playwright-core'; import { pathToFileURL } from 'url'; import fs from 'fs';
 const dir = '.work/ru/ui/'; fs.mkdirSync(dir, { recursive: true }); let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('ОШИБКА', m); } else ok.n = (ok.n || 0) + 1; };
-const FREE = /Never Twice|\bIT\b|Prepka|Remotable|Na sluh|TypeScript|React|Next\.js|Node\.js|Python|PostgreSQL|Supabase|Docker|Telegram|GitHub|JavaScript|three\.js|Fripouille|Guillaume Bolis|\S+@\S+|never twice/gi;
+const FREE = /Never Twice|\bIT\b|Prepka|Remotable|Na sluh|TypeScript|React|Next\.js|Node\.js|Python|PostgreSQL|Supabase|Docker|PHP|Telegram|GitHub|JavaScript|three\.js|Fripouille|Guillaume Bolis|\S+@\S+|never twice/gi;
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--allow-file-access-from-files'] });
 for (const [w, h] of [[1440, 900], [1280, 720], [375, 812], [320, 640]]) {
   const p = await b.newPage({ viewport: { width: w, height: h } }), err = []; p.on('pageerror', (e) => err.push(e.message)); p.on('console', (m) => m.type() === 'error' && err.push(m.text()));

@@ -17,7 +17,7 @@ const RULES_TEXT = [
   'The cat may lie down on any field. Do not argue. Pet the cat, and it will leave when it is ready.',
   '1 figure with button eyes',
   '1 cat (not included, came by itself)',
-  'Reach Finish, close the box and write to Alisher.',
+  'Reach Finish and write to Alisher.',
 ];
 const PROJECT = {
   prepka: {
@@ -179,8 +179,8 @@ for (const [W, H] of SIZES) {
 
   // Поле без броска.
   checkLayout(m, `${tag} board`); states.push('board');
-  expect(m.ctrls.length === 3 && ['Roll the dice', 'Projects', 'Rules'].every((t) => m.ctrls.some((c) => c.text === t)),
-    `${tag} board: Roll, Projects, Rules (${m.ctrls.map((c) => c.text).join(', ')})`);
+  expect(m.ctrls.length === 3 && ['Roll the dice', 'Islands', 'Rules'].every((t) => m.ctrls.some((c) => c.text === t)),
+    `${tag} board: Roll, Islands, Rules (${m.ctrls.map((c) => c.text).join(', ')})`);
   for (const c of m.ctrls) {
     expect(c.radius === '10px' && /0px 2px 0px/.test(c.shadow), `${tag} board: "${c.text}" token radius/edge (${c.radius}, ${c.shadow})`);
   }
@@ -260,7 +260,7 @@ for (const [W, H] of SIZES) {
   m = await measure(page);
   expect(m.menuOn && !m.menuInert && m.expanded === 'true', `${tag}: menu opens from keyboard`);
   expect(m.active.go === 'prepka', `${tag}: menu focuses first item (${m.active.go || m.active.text})`);
-  expect(m.ctrls.length === 6, `${tag} menu: 3 board controls + 3 projects (${m.ctrls.length})`);
+  expect(m.ctrls.length === 11, `${tag} menu: 3 board controls + 8 islands (${m.ctrls.length})`);
   checkLayout(m, `${tag} menu`); states.push('menu');
   await shot('menu');
   await page.keyboard.press('ArrowDown'); m = await measure(page);
@@ -268,7 +268,7 @@ for (const [W, H] of SIZES) {
   await page.keyboard.press('ArrowDown'); m = await measure(page);
   expect(m.active.go === 'na-sluh', `${tag}: ArrowDown -> Na sluh (${m.active.go || m.active.text})`);
   await page.keyboard.press('ArrowDown'); m = await measure(page);
-  expect(m.active.go === 'prepka', `${tag}: ArrowDown wraps to Prepka (${m.active.go || m.active.text})`);
+  expect(m.active.go === 'stack', `${tag}: ArrowDown goes on to Stack (${m.active.go || m.active.text})`);
   await page.keyboard.press('ArrowUp'); m = await measure(page);
   expect(m.active.go === 'na-sluh', `${tag}: ArrowUp wraps to Na sluh (${m.active.go || m.active.text})`);
   await page.keyboard.press('Escape');
