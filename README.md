@@ -4,7 +4,7 @@
 
 <p align="center">three.js · English / Russian · about five minutes</p>
 
-My portfolio, except it's a board game.
+## My portfolio, except it's a board game.
 
 [![The box opens, the dice roll, the felt figure hops to Remotable and the camera dives in](docs/hero.webp)](https://never-twice-blush.vercel.app)
 
