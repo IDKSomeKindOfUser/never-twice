@@ -1,6 +1,6 @@
 // Сборка частей в одну игру: порядок сцен, камера, нажатия. Сами движения живут в модулях частей.
 import * as THREE from 'three';
-import { makeStage, TOP } from './stage.js';
+import { makeStage, TOP, SHORT_CAT, SHORT_DICE_FAR } from './stage.js';
 import { Spring, clamp } from './motion.js';
 import { cells, islands, COUNT } from './cells.js';
 import { makeCat } from './cat.js';
@@ -161,8 +161,9 @@ function petCat() { if (calm) wake(2.5); idle = 0; if (busy || calm || cat.state
 
 // ---- кот: запрыгивает на стол за полем и живёт там
 let job = 0, idle = 0; const LANE = -23;
+const catHome = () => (stage.short() ? [...SHORT_CAT, -0.5] : [11, LANE, 0.25]); // на телефоне боком кот за полем не влезает в кадр
 const act = async (f) => { const id = ++job; idle = 0; await f(() => id === job); };
-const catEnter = () => act(async (ok) => { if (calm) { cat.place(11, TOP, LANE, 0); cat.pose('sit'); return; } await cat.jumpTo(11, TOP, LANE, 0.25); if (ok()) cat.pose('sit'); });
+const catEnter = () => act(async (ok) => { const [x, z, yaw] = catHome(); if (calm) { cat.place(x, TOP, z, yaw); cat.pose('sit'); return; } await cat.jumpTo(x, TOP, z, yaw); if (ok()) cat.pose('sit'); });
 const roomToLie = () => Math.cos(cat.state.yaw) < 0.3; // мордой к полю кот не ложится: вытянутые лапы прошли бы сквозь фигурки
 const catWalk = (x, z) => { catStep.next = 45 + rnd() * 45; return act(async (ok) => { if (await cat.walkTo(clamp(x, -34, 34), clamp(z, -25, LANE)) && ok()) cat.pose(rnd() < 0.5 || !roomToLie() ? 'sit' : 'lie'); }); };
 function catStep(dt) {
@@ -172,7 +173,7 @@ function catStep(dt) {
   if (at !== 'board' || petting.busy) { idle = 0; if (petting.busy && !catStep.pet) { catStep.pet = true; catStep.next = 45 + rnd() * 45; } } else catStep.pet = false;
   if (at === 'board' && !calm && idle >= catStep.next && !cat.state.path && !cat.state.jump) {
     idle = 0;
-    if (rnd() < 0.2) catWalk((rnd() - 0.5) * 50, LANE - rnd() * 5);
+    if (rnd() < 0.2 && !stage.short()) catWalk((rnd() - 0.5) * 50, LANE - rnd() * 5);
     else { const m = cat.state.mode, other = m === 'lie' ? 'sit' : 'lie'; if (m !== 'sit' && m !== 'lie') cat.pose('sit'); else if (rnd() < 0.5) cat.pose(other === 'lie' && !roomToLie() ? 'sit' : other); catStep.next = 45 + rnd() * 45; }
   }
   { const h = hero.root.position; Object.assign(heroBox, { x0: h.x - 1.7, x1: h.x + 1.7, z0: h.z - 1.6, z1: h.z + 1.6, top: h.y + 4.1 }); }
@@ -222,10 +223,17 @@ function step(dt) {
 }
 const render = () => stage.renderer.render(drawn() ? world.scene : scene, camera);
 stage.render = render;
-fit = () => { stage.size(); for (const w of Object.values(worlds)) w.resize(); sheet.resize(); }; fit();
+let wasShort;
+fit = () => {
+  stage.size(); for (const w of Object.values(worlds)) w.resize(); sheet.resize();
+  const short = stage.short(); dice.setFar(short ? SHORT_DICE_FAR : Infinity);
+  // телефон повернули: кот переезжает на место нового кадра
+  if (wasShort !== undefined && short !== wasShort && at !== 'box') { job++; const [x, z, yaw] = catHome(); cat.place(x, TOP, z, yaw); cat.pose('sit'); }
+  wasShort = short;
+}; fit();
 const probes = () => ({ ...sheet.probes(), левая: hands.left.grip.getWorldPosition(V(0, 0, 0)).toArray(), камера: camera.position.toArray(), фигурка: hero.root.getWorldPosition(V(0, 0, 0)).toArray(), кот: cat.root.position.toArray(), рука: hands.right.grip.getWorldPosition(V(0, 0, 0)).toArray(), крышка: box.lid.getWorldPosition(V(0, 0, 0)).toArray() });
 window.game = { sfx, stage, cat, hands, box, dice, hero, board, play, worlds, need: atlas.need, atlas, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };
-const jump = (cell) => { box.open(hands); settle(); at = 'board'; ui.setScreen('board'); play.place(cell); cat.place(11, TOP, LANE, 0); cat.pose('sit'); };
+const jump = (cell) => { box.open(hands); settle(); at = 'board'; ui.setScreen('board'); play.place(cell); const [x, z, yaw] = catHome(); cat.place(x, TOP, z, yaw); cat.pose('sit'); };
 window.part = { stage, step, probes, render, scenes: { pet: { dur: 7, start: () => { jump(0); petCat(); } }, petLie: { dur: 7, start: () => { jump(0); cat.pose('lie'); cat.finish(); petCat(); } }, sheet: { dur: 7, start: () => { jump(0); readRules().then(() => { window.part.after = 0.9; }); } }, open: { dur: 7, start }, roll: { dur: 9, start: () => { jump(0); travel(5, [2, 3]); } }, toPrepka: { dur: 12, start: () => { jump(0); go('prepka'); } }, out: { dur: 4, start: () => { jump(islands.prepka.cell); world = worlds.prepka; world.enter({}); world.finish(); at = 'inside'; leave(); } } } };
 if (!new URLSearchParams(location.search).has('debug')) { let last = performance.now(), frameCost = 5, frameGap = 16.7; stage.renderer.setAnimationLoop((t) => {
   const gap = t - last, dt = Math.min(0.05, Math.max(0, gap / 1000)), from = performance.now(); last = t; step(dt); render();

@@ -14,6 +14,8 @@ export const BOX = { w: 28.4, h: 5.2, d: 19.6, lid: 4.2, wall: 0.28 };
 export const VIEWS = { // [откуда, куда, угол]
   box: [[0, 23.5, 45], [0, 5.6, -3], 39], open: [[0, 23, 47], [0, 8.2, -2], 38], board: [[0, 28, 39], [0, 2.5, -6.2], 38],
 };
+/** Телефон боком: место кота [x, z] справа за кубиками и дальний край зоны кубиков. */
+export const SHORT_CAT = [24, -11], SHORT_DICE_FAR = 9;
 export function makeStage(canvas, { phone = matchMedia('(max-width: 760px), (pointer: coarse)').matches } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -47,11 +49,64 @@ export function makeStage(canvas, { phone = matchMedia('(max-width: 760px), (poi
     if (s !== backScale) { backScale = s; back.geometry.dispose(); back.geometry = new THREE.PlaneGeometry(h * 2.4 * s, h * s); }
   };
   const look = (at, to, fov) => { camera.position.set(...at); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...to); };
+  // Телефон боком: экран низкий и широкий. Камера поля смотрит сверху под 45°, чтобы клетки не были плоскими;
+  // в кадр целиком входят поле с вещами, листок правил слева и вся зона, где могут лежать кубики после броска.
+  const FIT = (() => {
+    const pts = [], addBox = (x0, x1, y0, y1, z0, z1, top = 60) => { for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) pts.push(Object.assign(new THREE.Vector3(x, y, z), { top })); };
+    addBox(BOARD.x0, BOARD.x1, TOP, TOP + 3.4, BOARD.z0, BOARD.z1); // поле с вещами
+    addBox(-23.63, -15.76, TOP, TOP + 0.57, -3.28, 6.43); // листок правил слева от поля
+    addBox(16.5, 34, TOP, TOP + 1.65, -8.5, SHORT_DICE_FAR); // вся зона покоя кубиков справа от поля
+    addBox(SHORT_CAT[0] - 4, SHORT_CAT[0] + 4, TOP, TOP + 11, SHORT_CAT[1] - 3, SHORT_CAT[1] + 3, 4); // кот стоит между кнопками: ему можно до самого верха
+    const [at, to, fov] = VIEWS.board, a = new THREE.Vector3(...at), b = new THREE.Vector3(...to);
+    const fwd = b.clone().sub(a), dist = fwd.length(); fwd.normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const up = new THREE.Vector3().crossVectors(right, fwd);
+    const el = Math.PI / 4, f45 = new THREE.Vector3(0, -Math.sin(el), -Math.cos(el));
+    const r45 = new THREE.Vector3().crossVectors(f45, new THREE.Vector3(0, 1, 0)).normalize();
+    const u45 = new THREE.Vector3().crossVectors(r45, f45);
+    const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+    return { pts, fov, base: { fwd, right, up, dist, tan }, short: { fwd: f45, right: r45, up: u45, dist, tan } };
+  })();
+  let fw = 0, fh = 0, fv = null;
+  /** Подгоняет камеру поля под точки мира в прямоугольнике экрана: сверху кнопки, снизу край экрана. */
+  const fitBoard = (w, hh) => {
+    const L = 4, R = w - 4, T = 60, B = hh - 4, { pts, fov, short: { fwd, right, up, dist, tan } } = FIT;
+    const xmin = 2 * L / w - 1, xmax = 2 * R / w - 1, ymin = 1 - 2 * B / hh, ymax = 1 - 2 * T / hh;
+    const kx = tan * (w / hh), ky = tan;
+    const cs = pts.map((p) => [p.dot(right), p.dot(up), p.dot(fwd), 2 * (T - p.top) / hh]); // последнее: насколько точке можно выше кнопок
+    let Amax = -Infinity, Amin = Infinity, Bmax = -Infinity, Bmin = Infinity, cMin = Infinity;
+    for (const [a, b, c, e] of cs) { Amax = Math.max(Amax, a - xmax * kx * c); Amin = Math.min(Amin, a - xmin * kx * c); Bmax = Math.max(Bmax, b - (ymax + e) * ky * c); Bmin = Math.min(Bmin, b - ymin * ky * c); cMin = Math.min(cMin, c); }
+    const t = Math.max((Amax - Amin) / ((xmax - xmin) * kx), (Bmax - Bmin) / ((ymax - ymin) * ky), -cMin + 1);
+    let Oa = 0, Ob = 0;
+    { let lo = -Infinity, hi = Infinity; for (const [a, b, c] of cs) { lo = Math.max(lo, a - xmax * kx * (c + t)); hi = Math.min(hi, a - xmin * kx * (c + t)); } Oa = (lo + hi) / 2; }
+    { let lo = -Infinity, hi = Infinity; for (const [a, b, c, e] of cs) { lo = Math.max(lo, b - (ymax + e) * ky * (c + t)); hi = Math.min(hi, b - ymin * ky * (c + t)); } Ob = (lo + hi) / 2; }
+    // Центрируем проекцию в отведённом прямоугольнике, если по одной оси остался запас.
+    const cxd = (xmin + xmax) / 2, cyd = (ymin + ymax) / 2;
+    for (let n = 0; n < 4; n++) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, sum = 0;
+      for (const [a, b, c, e] of cs) { const d = c + t, x = (a - Oa) / (kx * d), y = (b - Ob) / (ky * d) - e; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; sum += d; }
+      const dx = (x0 + x1) / 2 - cxd, dy = (y0 + y1) / 2 - cyd; if (Math.abs(dx) < 1e-4 && Math.abs(dy) < 1e-4) break;
+      const d = sum / cs.length; Oa += dx * kx * d; Ob += dy * ky * d;
+    }
+    const C = new THREE.Vector3().addScaledVector(right, Oa).addScaledVector(up, Ob).addScaledVector(fwd, -t);
+    const at = C.toArray(), to = C.addScaledVector(fwd, dist).toArray();
+    return { at, to, fov };
+  };
+  const fitView = (name, zoomOut = true) => {
+    const [at, to, fov] = VIEWS[name], t = new THREE.Vector3(...to), k = zoomOut ? Math.min(2.1, Math.max(1, 1.35 / camera.aspect)) : 1; return { at: new THREE.Vector3(...at).sub(t).multiplyScalar(k).add(t).toArray(), to, fov };
+  };
+  const short = () => fh <= 520 && fw / fh >= 1.6;
   /** На узком экране камера отъезжает так, чтобы по ширине влезло то же самое (не больше чем в 2.1 раза). */
-  const view = (name, zoomOut = true) => { const [at, to, fov] = VIEWS[name], t = new THREE.Vector3(...to), k = zoomOut ? Math.min(2.1, Math.max(1, 1.35 / camera.aspect)) : 1; return { at: new THREE.Vector3(...at).sub(t).multiplyScalar(k).add(t).toArray(), to, fov }; };
-  const size = (w = innerWidth, hh = innerHeight) => { renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75)); renderer.setSize(w, hh, false); camera.aspect = w / hh; camera.updateProjectionMatrix(); fitWide(camera.aspect); };
+  const view = (name, zoomOut = true) => {
+    if (name === 'board' && short()) {
+      if (!fv || fv.w !== fw || fv.h !== fh) fv = { w: fw, h: fh, v: fitBoard(fw, fh) };
+      return { at: fv.v.at.slice(), to: fv.v.to.slice(), fov: fv.v.fov };
+    }
+    return fitView(name, zoomOut);
+  };
+  const size = (w = innerWidth, hh = innerHeight) => { fw = w; fh = hh; renderer.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 1.75)); renderer.setSize(w, hh, false); camera.aspect = w / hh; camera.updateProjectionMatrix(); fitWide(camera.aspect); };
   size();
-  return { THREE, renderer, scene, camera, lamp, moon, fill, table, back, phone, look, view, size, render: () => renderer.render(scene, camera) };
+  return { THREE, renderer, scene, camera, lamp, moon, fill, table, back, phone, look, view, size, short, render: () => renderer.render(scene, camera) };
 }
 
 /** Страница части: ?debug останавливает время, кадры двигает tools/game/film.mjs через window.part.step(dt). */

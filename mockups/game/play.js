@@ -318,7 +318,15 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
     place(i) { const had = act?.kind === 'move'; next?.d.ok(false); next = null; if (had) { act.d.ok(false); act = null; run(leaveAct, null); } stand(clamp(Math.round(i), 0, COUNT - 1)); },
     finish() { while (act) { act.finish(); end(true); } wide = 0; pan0.set(0); pan.set(0); hand.finish(); hand.place(hp, hq); job = null; },
     /** Камера на время броска: общий вид сдвигается вправо к кубикам. view: результат stage.view('board'). */
-    camera(view) { const w = pan.x, k = phone ? 0.62 : 0.94, t = base.set(...view.to), at = V(...view.at).sub(t).multiplyScalar(lerp(1, k, w)); t.x += (phone ? 21 : 8.5) * w; t.z += 5 * w; return { at: at.add(t).toArray(), to: t.toArray(), fov: view.fov }; },
+    camera(view) {
+      if (stage?.short?.()) {
+        const w = clamp(pan.x, 0, 1); if (w <= 1e-4) return { at: view.at.slice(), to: view.to.slice(), fov: view.fov };
+        const A = V(...view.at), T = V(...view.to), dir = T.sub(A), dist = dir.length(); dir.normalize();
+        const up = V(0, -dir.z, dir.y);
+        A.x += 20 * w; A.addScaledVector(up, -2 * w); return { at: A.toArray(), to: A.addScaledVector(dir, dist).toArray(), fov: view.fov };
+      }
+      const w = pan.x, k = phone ? 0.62 : 0.94, t = base.set(...view.to), at = V(...view.at).sub(t).multiplyScalar(lerp(1, k, w)); t.x += (phone ? 21 : 8.5) * w; t.z += 5 * w; return { at: at.add(t).toArray(), to: t.toArray(), fov: view.fov };
+    },
     get busy() { return !!act; }, get cell() { return cell; }, get phase() { return act?.kind ?? null; }, get held() { return act?.kind === 'move' && act.held(); },
     update(dt) {
       for (let k = 0; k < 9; k++) prev[k] = st[k];
@@ -373,6 +381,7 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
 
   function aimAtReader() {
     const v = stage.view('board'), from = V(...v.at), to = V(...v.to), tan = Math.tan(THREE.MathUtils.degToRad(v.fov / 2)) * 2, asp = stage.camera.aspect, dir = to.clone().sub(from).normalize();
+    goal.scale = stage.short?.() ? 1.2 : 2.1; // низкий широкий экран: лист ближе к глазам, чтобы не уйти под стол
     const dist = Math.max((LEN * goal.scale) / (tan * 0.86), (2 * HW * goal.scale) / (tan * asp * 0.78)); goal.pitch = Math.PI / 2 - Math.asin(-dir.y) - 0.06; goal.dist = dist;
     goal.pos.copy(dir).multiplyScalar(dist).add(from); goal.k = clamp((V(...v.at).distanceTo(to) / 51.9 - 1) / 1.1, 0, 1); goal.pos.y += 0.012 * dist;
     ends.right.set(lerp(-3, 6, goal.k), lerp(6, 8, goal.k), lerp(35, 74, goal.k)); ends.left.set(lerp(-33, -24, goal.k), lerp(5, 8, goal.k), lerp(31, 74, goal.k)); plan();

@@ -120,6 +120,7 @@ function blobTexture(size) {
 
 export async function makeDice({ phone = false, seed = 1 } = {}) {
   const root = new THREE.Group(), dice = [];
+  let far = ZONE.z1; // дальний край зоны покоя: на низком широком экране кадр поля уже
 
   // --- Видимая часть: скруглённый кубик цвета слоновой кости и вдавленные красные точки.
   const bodyMat = new THREE.MeshStandardMaterial({ color: '#ecd6ae', roughness: 0.65 });
@@ -231,7 +232,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
     for (let i = 0; i < 2; i++) {
       const [x, y, z] = P[i];
       if (Math.abs(y - (TOP + HALF)) > 0.02) return { ok: false, reason: 'не на столе', idx: settled };
-      if (x - HALF < ZONE.x0 - 1e-6 || x + HALF > ZONE.x1 + 1e-6 || z - HALF < ZONE.z0 - 1e-6 || z + HALF > ZONE.z1 + 1e-6) return { ok: false, reason: 'вне зоны', idx: settled };
+      if (x - HALF < ZONE.x0 - 1e-6 || x + HALF > ZONE.x1 + 1e-6 || z - HALF < ZONE.z0 - 1e-6 || z + HALF > far + 1e-6) return { ok: false, reason: 'вне зоны', idx: settled };
     }
     if (satGap(P[0], Q[0], P[1], Q[1]) < 0.05) return { ok: false, reason: 'кубики соприкасаются', idx: settled };
     const time = settled * H;
@@ -479,6 +480,7 @@ export async function makeDice({ phone = false, seed = 1 } = {}) {
     get loaded() { return loaded; },
     get values() { const [a, b] = topValues(); values[0] = a; values[1] = b; return values; },
     get busy() { return mode === 'play'; },
+    setFar(z) { far = Math.min(z, ZONE.z1); },
     rest, hold, begin, think, prepare, release, finish: endPlayback, update,
     probes: () => ({ d0: dice[0].position.toArray(), d1: dice[1].position.toArray(), q0: dice[0].quaternion.toArray(), q1: dice[1].quaternion.toArray() }),
   };

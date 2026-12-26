@@ -291,4 +291,24 @@ export default `
  .nt-faq summary::before,.nt-credits summary::before{transition:none!important}
  .nt-faq details::details-content,.nt-credits::details-content,.nt-credits .nt-credits-body{transition:none!important}
 }
+
+/* Телефон боком: низкий широкий экран. Кнопки поля — тонкий ряд слева вверху, меню островов — строка внизу
+   (при нехватке ширины переносится на две); камера поля держит поле, лист правил и кубики между ними (stage.js). */
+@media (max-height:520px) and (min-aspect-ratio:16/10){
+ .nt-bar{left:calc(4px + env(safe-area-inset-left));right:auto;top:calc(4px + env(safe-area-inset-top));bottom:auto;width:auto;transform:none;flex-direction:row;justify-content:flex-start;align-items:center;gap:clamp(4px,calc(1.64vw - 5.3px),8px)}
+ .nt-dice{gap:clamp(2px,calc(1.64vw - 7.3px),6px)}
+ .nt-die{width:clamp(24px,calc(4.92vw - 4px),36px);height:clamp(24px,calc(4.92vw - 4px),36px);padding:clamp(4px,calc(0.6vw),5px);border-radius:8px}
+ .nt-row{display:flex;width:auto;flex:0 0 auto;gap:clamp(4px,calc(1.64vw - 5.3px),8px)}
+ .nt-ui .nt-row .tok,.nt-ui .nt-roll{width:auto;min-height:46px;height:46px;padding:0 clamp(5px,calc(3.7vw - 16px),14px);font-size:clamp(12px,calc(1.23vw + 5px),15px)}
+ .nt-ui .nt-roll{padding:0 clamp(5px,calc(4.5vw - 20.5px),16px);font-size:clamp(13px,calc(1.23vw + 6px),16px)}
+ .nt-ui .nt-row .tok .nt-ic{width:clamp(16px,calc(2.46vw + 2px),22px);height:clamp(16px,calc(2.46vw + 2px),22px)}
+ .nt-ui .nt-menu-wrap{width:auto}
+ .nt-ui .nt-menu-wrap>.tok,.nt-ui .nt-rules-btn{width:auto;padding:0 clamp(5px,calc(3.7vw - 16px),14px)}
+ .nt-ui .nt-menu{position:fixed;left:calc(4px + env(safe-area-inset-left));right:calc(4px + env(safe-area-inset-right));bottom:calc(4px + env(safe-area-inset-bottom));width:auto;min-width:0;max-width:none;height:auto;max-height:none;overflow:visible;display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px;padding:2px 4px;border-radius:12px;transform:translateY(4px)}
+ .nt-ui .nt-menu.is-on{transform:none}
+ .nt-ui .nt-menu-head{flex:none;margin:0;padding:0 3px;border:0;font-size:9px;line-height:1.1;white-space:nowrap}
+ .nt-ui .nt-menu-head:first-child{padding-top:0}
+ .nt-ui .nt-menu-head:not(:first-child){margin-top:0;padding-top:0;border-top:0}
+ .nt-ui .nt-menu .nt-mi{flex:0 0 auto;width:auto;min-height:44px;height:44px;padding:0 5px;font-size:13px;white-space:nowrap}
+}
 `;
