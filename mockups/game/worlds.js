@@ -34,10 +34,11 @@ export async function compiled(programs) {
   for (const p of programs) for (const from = performance.now(); p && !p.isReady(); await pause(8)) if (performance.now() - from > 3000) return;
 }
 
-export function makeWorlds({ stage, hero, free = () => true, made = () => {} }) {
+export function makeWorlds({ stage, hero, free = () => true, moving = () => false, made = () => {} }) {
   const { renderer, camera, scene, phone } = stage, done = {}, jobs = {}; let first = null, gate = null, wake = () => {}, turns = 0; // мир, которого ждёт игрок: остальные уступают ему очередь и ждут у ворот
   addEventListener('resize', () => { turns++; });
-  const turn = async (id) => { while (first && first !== id) await gate; await breath(); };
+  // Мир, который никто пока не ждёт, молчит, пока на экране крупное движение: куски подготовки сбивали кадры.
+  const turn = async (id) => { while (first ? first !== id : moving()) await (first ? gate : pause(60)); await breath(); };
   const tiny = (f) => { const v = renderer.getViewport(new THREE.Vector4()), s = renderer.getScissor(new THREE.Vector4()), on = renderer.getScissorTest(); renderer.setViewport(0, 0, 1, 1); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true); try { return f(); } finally { renderer.setViewport(v); renderer.setScissor(s); renderer.setScissorTest(on); } };
 
   /** Готовит видеокарту: картинки по одной, шейдеры, потом геометрия небольшими порциями в один пиксель экрана. */

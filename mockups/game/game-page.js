@@ -69,7 +69,7 @@ const box = await makeBox({ stage, phone }); await load(0.6, 'cat'); const play 
 { const p = board.poke; board.poke = (name) => { if (calm) wake(2.5); return p(name); }; }
 let world = null; // мир, в котором идёт сцена; null на поле
 // Спокойный режим считает вводом нажатия и poke в текущем мире, а point() — движение мыши для фонарика.
-const atlas = makeWorlds({ stage, hero, free: () => !world, made(id, w) {
+const atlas = makeWorlds({ stage, hero, free: () => !world, moving: () => box.busy || play.busy || world?.mode === 'enter' || world?.mode === 'exit', made(id, w) {
   const pk = w.poke; w.poke = (name, x) => { if (calm && world === w) wake(2.5); return pk(name, x); };
   if (w.point) { const pt = w.point; w.point = (x, y) => { if (calm && world === w) wake(0.6); return pt(x, y); }; }
   if (id === 'night') w.oncatch = (n) => ui.setNote(n < 3 ? `${n} ${t('of 3 bugs caught.')}` : t('All three caught. Good night.'));
