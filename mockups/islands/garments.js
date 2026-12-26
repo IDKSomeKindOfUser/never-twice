@@ -158,35 +158,325 @@ function cloth(parent, m, points, { puff = 0.07, r = 0.11, fold = () => 0, step 
   geo.setAttribute('uv', new T.BufferAttribute(uv.subarray(0, nv * 2), 2));
   geo.setIndex(new T.BufferAttribute(index.subarray(0, ni), 1));
   fastNormals(geo);
-  mesh(parent, geo, m);
-  return { near, surf };
+  return { near, surf, mesh: mesh(parent, geo, m) };
 }
 const onto = (piece, points, lift = 0.008) => points.map(([x, y]) => [x, y, piece.surf(x, y) + lift]);
 function curve(points, n = 24) {
   return new T.CatmullRomCurve3(points.map(([x, y]) => new T.Vector3(x, y, 0))).getPoints(n).map(a => [a.x, a.y]);
 }
 const seam = (g, piece, points, m = ivory, r = 0.0105) => sew(g, m, onto(piece, curve(points)), r, 0.085);
-// Надпись ложится на складки: каждая точка букв поднимается вместе с тканью.
+// Надписи используют UV самой ткани. При изгибе ни один край буквы не отрывается от складки.
+const finishes = { print: 1, thread: 2, knit: 3, leather: 4, rubber: 5 };
+const labelVertex = `
+  attribute float aFinish;
+  varying float vLabelFinish;
+  varying vec2 vLabelP;
+  varying vec3 vLabelT, vLabelB;
+`;
+const labelFragment = `
+  uniform sampler2D uLabel;
+  uniform vec4 uLabelBounds;
+  uniform vec3 uInk;
+  varying float vLabelFinish;
+  varying vec2 vLabelP;
+  varying vec3 vLabelT, vLabelB;
 
-function label(g, piece, text, m, x, y, width, height = 0.4) {
-  const w = word(g, text, m, x, y, 0, width, height);
-  w.traverse((o) => {
-    if (!o.isMesh) return;
-    const p = o.geometry.attributes.position, a = p.array, au = new Uint32Array(a.buffer, a.byteOffset, a.length);
-    // Точки букв повторяются в соседних треугольниках: высоту ткани для каждой считаем один раз.
-    const cap = 2 << Math.ceil(Math.log2(p.count + 1)), hMask = cap - 1, hKX = new Uint32Array(cap), hKY = new Uint32Array(cap), hV = new Float64Array(cap), hS = new Uint8Array(cap);
-    for (let i = 0, i3 = 0, i2 = 0; i < p.count; i++, i3 += 3, i2 += 2) {
-      const bx = au[i3], by = au[i3 + 1];
-      let h = Math.imul(bx ^ (by + 0x9e3779b9), 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); h = (h ^ (h >>> 16)) & hMask;
-      let s;
-      while (hS[h]) { if (hKX[h] === bx && hKY[h] === by) { s = hV[h]; break; } h = (h + 1) & hMask; }
-      if (s === undefined) { s = piece.surf(x + a[i3], y + a[i3 + 1]); hS[h] = 1; hKX[h] = bx; hKY[h] = by; hV[h] = s; }
-      a[i3 + 2] = a[i3 + 2] + s + 0.004;
+  // Пара петельных ножек на каждую ячейку, с общей фазой по обе стороны границы буквы.
+  float knitLight(vec2 p) {
+    vec2 cell = p / vec2(0.018, 0.021);
+    vec2 q = fract(cell) - 0.5;
+    float leg = abs(q.x) - (0.25 + 0.34 * q.y);
+    float yarn = exp(-leg * leg * 100.0);
+    float rim = exp(-pow(abs(leg + 0.08) * 12.0, 2.0));
+    float light = 0.76 + 0.42 * yarn + 0.18 * rim;
+    return mix(light, 1.0, smoothstep(0.22, 0.75, length(fwidth(cell))));
+  }
+`;
+const labelColor = `
+  vec2 labelUv = (vLabelP - uLabelBounds.xy) * uLabelBounds.zw;
+  vec4 labelPixel = vec4(0.0);
+  float cover = 0.0;
+  float finish = floor(vLabelFinish + 0.5);
+  bool onCloth = finish > 0.5 && gl_FrontFacing;
+  if (onCloth) {
+    labelPixel = texture2D(uLabel, labelUv);
+    // вне прямоугольника надписи край текстуры растягивался бы по всей вещи (полосы издали)
+    if (any(lessThan(labelUv, vec2(0.0))) || any(greaterThan(labelUv, vec2(1.0)))) labelPixel = vec4(0.0);
+    // издали мип-уровни усредняют прозрачность и буквы бледнеют: край остаётся резким на любом расстоянии
+    float edge = 0.7 * fwidth(labelPixel.a) + 0.04;
+    cover = smoothstep(0.45 - edge, 0.45 + edge, labelPixel.a);
+    vec3 ink = uInk;
+    if (finish < 1.5 || finish == 3.0) {
+      // Сохраняем карту волокон, включая её перепады яркости.
+      #ifdef USE_MAP
+        ink *= mix(vec3(1.0), sampledDiffuseColor.rgb, 0.85);
+      #endif
     }
-    p.needsUpdate = true;
-  });
+    if (finish == 4.0) {
+      ink = mix(vec3(0.52, 0.235, 0.087), uInk, labelPixel.r);
+    }
+    float shade = labelPixel.b * 1.2;
+    diffuseColor.rgb = mix(diffuseColor.rgb, ink * shade * shade, cover);
+    if (finish == 3.0) diffuseColor.rgb *= knitLight(vLabelP);
+    if (finish == 2.0 || finish >= 4.0) {
+      diffuseColor.rgb *= 1.0 - 0.22 * labelPixel.r * (1.0 - cover);
+    }
+  }
+`;
+const labelNormal = `
+  if (cover > 0.0 && (finish == 2.0 || finish >= 4.0)) {
+    vec2 px = 1.5 / vec2(textureSize(uLabel, 0));
+    vec2 dx = vec2(px.x, 0.0), dy = vec2(0.0, px.y);
+    vec2 slope = vec2(
+      texture2D(uLabel, labelUv - dx).g - texture2D(uLabel, labelUv + dx).g,
+      texture2D(uLabel, labelUv - dy).g - texture2D(uLabel, labelUv + dy).g
+    );
+    float relief = finish == 2.0 ? 0.65 : 1.4;
+    vec3 raised = normalize(nonPerturbedNormal + relief * (vLabelT * slope.x + vLabelB * slope.y));
+    normal = normalize(mix(normal, raised, cover));
+  }
+`;
+
+export function applyLabel(shader, label) {
+  shader.uniforms.uLabel = { value: label.texture };
+  shader.uniforms.uLabelBounds = { value: label.bounds };
+  shader.uniforms.uInk = { value: label.color };
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\n' + labelVertex)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLabelFinish = aFinish;
+      vLabelP = uv / 0.6;
+      vLabelT = normalize(normalMatrix * vec3(1.0, 0.0, 0.0));
+      vLabelB = normalize(normalMatrix * vec3(0.0, 1.0, 0.0));
+    `);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\n' + labelFragment)
+    .replace('#include <color_fragment>', '#include <color_fragment>\n' + labelColor)
+    .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+      if (finish == 2.0) roughnessFactor = mix(roughnessFactor, 0.74, cover);
+      if (finish == 4.0) roughnessFactor = mix(roughnessFactor, 0.81, cover);
+      if (finish == 5.0) roughnessFactor = mix(roughnessFactor, 0.42, cover);
+    `)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + labelNormal);
 }
-// Складки расходятся от прищепок и растут к подолу.
+
+// Два прохода распространяют координаты ближайшей точки фона внутрь силуэта.
+function glyphDistance(mask, w, h) {
+  const d = new Float32Array(w * h), nearest = new Int32Array(d.length);
+  for (let i = 0; i < d.length; i++) {
+    nearest[i] = i;
+    if (mask[i * 4 + 3] >= 128) d[i] = Infinity;
+  }
+  for (const step of [1, -1]) {
+    const offsets = [-step, -step * w, -step * (w - 1), -step * (w + 1)];
+    for (let i = step > 0 ? 0 : d.length - 1; i >= 0 && i < d.length; i += step) {
+      if (!d[i]) continue;
+      for (const offset of offsets) {
+        const j = nearest[i + offset];
+        const dx = i % w - j % w, dy = Math.floor(i / w) - Math.floor(j / w);
+        const q = dx * dx + dy * dy;
+        if (q < d[i]) { d[i] = q; nearest[i] = j; }
+      }
+    }
+  }
+  for (let i = 0; i < d.length; i++) d[i] = Math.sqrt(d[i]);
+  return d;
+}
+
+// Усредняем удвоенный угол градиента. Нити с противоположных сторон штриха
+// тогда продолжают друг друга, даже там, где сам градиент меняет знак.
+function stitchAxes(d, w, h) {
+  const a = new Float32Array(d.length), b = new Float32Array(d.length);
+  for (let i = w; i < d.length - w; i++) {
+    const dx = d[i + 1] - d[i - 1], dy = d[i + w] - d[i - w];
+    a[i] = dx * dx - dy * dy;
+    b[i] = 2 * dx * dy;
+  }
+  const tmp = new Float32Array(d.length);
+  for (const axis of [a, b]) {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const step of [1, w]) {
+        let sum = 0;
+        for (let i = 0; i < axis.length; i++) {
+          sum += (axis[i + 8 * step] || 0) - (axis[i - 9 * step] || 0);
+          tmp[i] = sum / 17;
+        }
+        axis.set(tmp);
+      }
+    }
+  }
+  for (let i = 0; i < d.length; i++) {
+    const length = Math.hypot(a[i], b[i]) || 1;
+    a[i] /= length;
+    b[i] /= length;
+  }
+  return [a, b];
+}
+
+// Стежок идёт вдоль нормали к штриху. Сначала прокладываем нити из центра,
+// затем добавляем недостающие у внешнего края изгиба.
+function satinThreads(d, a, b, w, pitch) {
+  const dist = new Float32Array(d.length).fill(Infinity);
+  const light = new Float32Array(d.length).fill(1);
+  const owner = new Int32Array(d.length);
+  const rows = [];
+  for (let i = 0; i < d.length; i++) {
+    if (d[i]) (rows[Math.floor(d[i])] ??= []).push(i);
+  }
+  const random = seeded(47), radius = Math.ceil(pitch);
+  for (let level = rows.length - 1; level > 0; level--) {
+    for (const seed of rows[level] ?? []) {
+      if (dist[seed] < (pitch - 0.5) ** 2) continue;
+      const brightness = 0.96 + 0.08 * random();
+      for (const sign of [-1, 1]) {
+        let x = seed % w, y = Math.floor(seed / w), dx = sign, dy = 0;
+        for (let step = 0; step < 160; step++) {
+          const ix = Math.round(x), iy = Math.round(y), i = iy * w + ix;
+          if (!d[i] || (step > 2 && owner[i] !== seed && dist[i] < (pitch * 0.48) ** 2)) break;
+          const angle = 0.5 * Math.atan2(b[i], a[i]);
+          const u = Math.cos(angle), v = Math.sin(angle);
+          const direction = u * dx + v * dy < 0 ? -1 : 1;
+          dx = u * direction;
+          dy = v * direction;
+          for (let j = -radius; j <= radius; j++) {
+            for (let k = -radius; k <= radius; k++) {
+              const p = i + k + j * w;
+              const q = (ix + k - x) ** 2 + (iy + j - y) ** 2;
+              if (q < dist[p] && q <= radius * radius) {
+                owner[p] = seed;
+                dist[p] = q;
+                light[p] = brightness;
+              }
+            }
+          }
+          x += dx;
+          y += dy;
+        }
+      }
+    }
+  }
+  return { dist, light };
+}
+
+const clamp = x => Math.max(0, Math.min(1, x));
+const labelMaps = new Map();
+function labelMap(name, glyphs, kind) {
+  if (labelMaps.has(name)) return labelMaps.get(name);
+  const scale = 1000, pitch = 0.016 * scale;
+  let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity;
+  for (const o of glyphs.children) {
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      left = Math.min(left, p.getX(i)); right = Math.max(right, p.getX(i));
+      bottom = Math.min(bottom, p.getY(i)); top = Math.max(top, p.getY(i));
+    }
+  }
+  const pad = kind === 'leather' ? 0.07 : 0.018;
+  left -= pad;
+  bottom -= pad;
+  const w = Math.ceil((right + pad - left) * scale), h = Math.ceil((top + pad - bottom) * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(scale, 0, 0, scale, -left * scale, -bottom * scale);
+  ctx.beginPath();
+  for (const o of glyphs.children) {
+    const p = o.geometry.attributes.position;
+    for (let i = 0; i < p.count; i += 3) {
+      if (p.getZ(i) !== p.getZ(i + 1) || p.getZ(i) !== p.getZ(i + 2) || p.getZ(i) <= 0) continue;
+      ctx.moveTo(p.getX(i), p.getY(i));
+      ctx.lineTo(p.getX(i + 1), p.getY(i + 1));
+      ctx.lineTo(p.getX(i + 2), p.getY(i + 2));
+      ctx.closePath();
+    }
+  }
+  ctx.fill();
+  const mask = ctx.getImageData(0, 0, w, h).data;
+  const d = glyphDistance(mask, w, h);
+  const threads = kind === 'thread' ? satinThreads(d, ...stitchAxes(d, w, h), w, pitch) : null;
+  const random = seeded(71);
+  const pixels = new Uint8ClampedArray(mask.length);
+  for (let i = 0; i < d.length; i++) {
+    const x = i % w, y = Math.floor(i / w);
+    const depth = d[i], noise = random() - 0.5;
+    let coverage = mask[i * 4 + 3] / 255, height = 0, shade = 1, detail = 0;
+    if (threads) {
+      const strand = threads.light[i];
+      const groove = Math.sin(Math.PI * Math.min(0.5, Math.sqrt(threads.dist[i]) / pitch)) ** 2;
+      shade = strand * (1 - 0.20 * groove) + 0.035 * noise;
+      height = clamp(depth / 5) * (1 - 0.35 * groove);
+      coverage *= clamp(depth - 0.3 + (strand - 1) * 32 + noise);
+    } else if (kind === 'print') {
+      // Неравномерная кромка и мелкие пропуски краски в переплетении.
+      const fleck = Math.sin(x * 1.65 + y * 0.32) * Math.cos(y * 1.48 - x * 0.42);
+      coverage *= clamp(depth - 0.2 + noise * 1.6);
+      if (fleck + noise > 1.18) coverage *= 0.07;
+      shade = 0.97 + 0.09 * noise;
+    } else if (kind === 'knit') {
+      coverage *= clamp(depth - 0.12 + noise * 0.8);
+    } else if (kind === 'rubber') {
+      height = clamp(depth / 4);
+      shade = 1 + 0.18 * (1 - height) * (mask[(i + 3 * w) * 4 + 3] ? -1 : 1);
+    } else {
+      const radius = 52, inset = 24;
+      const px = Math.abs(x - w / 2) - (w / 2 - 8 - radius);
+      const py = Math.abs(y - h / 2) - (h / 2 - 8 - radius);
+      const edge = radius - Math.hypot(Math.max(px, 0), Math.max(py, 0)) - Math.min(0, Math.max(px, py));
+      const seam = Math.abs(edge - inset) < 5;
+      let stitch = false;
+      if (seam) {
+        // Длина по шву от начала закругления, с непрерывной фазой на углах.
+        const arc = (radius - inset) * Math.PI / 2;
+        const along = px < 0 ? px : py < 0 ? arc - py : (radius - inset) * Math.atan2(py, px);
+        const end = Math.abs(along - 29 * Math.round(along / 29));
+        stitch = Math.hypot(Math.max(0, end - 9), edge - inset) < 3;
+      }
+      const bevel = clamp(depth / 4);
+      detail = coverage;
+      coverage = clamp(edge + 0.5);
+      height = clamp(edge / 6) * (0.76 - bevel * 0.57 + (stitch ? 0.24 : 0));
+      shade = 0.98 + noise * 0.12 + 0.03 * Math.sin(x * 0.19 + y * 0.23);
+      if (edge < 6) shade *= 0.72;
+      if (seam) shade = stitch ? 1.2 : 0.66;
+      if (detail) shade *= 0.64 + 0.36 * bevel;
+      if (edge < 0 && edge > -4) detail = 1;
+    }
+    // R: тень у кромки или тиснение, G: рельеф, B: яркость, A: покрытие.
+    if (threads || kind === 'rubber') {
+      detail = Math.max(mask[i * 4 + 3], mask[(i - 3 * w) * 4 + 3] || 0) / 255;
+    }
+    pixels[i * 4] = 255 * detail;
+    pixels[i * 4 + 1] = 255 * height;
+    pixels[i * 4 + 2] = 255 * shade / 1.2;
+    pixels[i * 4 + 3] = 255 * coverage;
+  }
+  const texture = new T.DataTexture(new Uint8Array(pixels.buffer), w, h);
+  texture.magFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.anisotropy = 8;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  const map = { texture, left, bottom, scale, w, h };
+  labelMaps.set(name, map);
+  return map;
+}
+
+function label(g, piece, text, m, x, y, width, kind) {
+  const glyphs = word(g, text, m, x, y, 0, width, 0.4);
+  const { texture, left, bottom, scale, w, h } = labelMap(text, glyphs, kind);
+  g.remove(glyphs);
+  for (const o of glyphs.children) o.geometry.dispose();
+  const bounds = new T.Vector4(x + left, y + bottom, scale / w, scale / h);
+  const data = { texture, bounds, color: m.color };
+  const o = piece.mesh;
+  o.userData.label = data;
+  o.userData.labelFinish = finishes[kind];
+  const finish = new Float32Array(o.geometry.attributes.position.count).fill(finishes[kind]);
+  o.geometry.setAttribute('aFinish', new T.BufferAttribute(finish, 1));
+  o.material = o.material.clone();
+  o.material.onBeforeCompile = shader => applyLabel(shader, data);
+  o.material.customProgramCacheKey = () => 'garment-label';
+}
+
 const drape = (pins, length, power = 0.03, phase = 0) => (x, y) => {
   const t = Math.min(1, Math.max(0, -y / length));
   let z = power * t * Math.sin(x * 7.3 + phase + y * 0.6) + power * 0.5 * t * Math.sin(x * 13 - y + phase * 2);
@@ -226,7 +516,7 @@ const make = {
     cord(g, cream, onto(body, curve([[-0.265, 0], [-0.18, -0.175], [0, -0.24], [0.18, -0.175], [0.265, 0]]), 0.015), 0.036);
     seam(g, body, [[-0.63, -1.53], [0, -1.58], [0.63, -1.53]]);
     await breath();
-    label(g, body, 'React', cream, 0, -0.78, 1.04);
+    label(g, body, 'React', cream, 0, -0.78, 1.04, 'print');
     return pins;
   },
   async TypeScript(g, m) {
@@ -245,7 +535,7 @@ const make = {
       fold: (x, y) => drape(pins, 1.6, 0.036, 2)(x, y) + knit(0.058, 0.02)(x) });
     cord(g, m, onto(body, curve([[-0.29, 0], [-0.19, -0.155], [0, -0.22], [0.19, -0.155], [0.29, 0]]), 0.012), 0.05);
     await breath();
-    label(g, body, 'TypeScript', cream, 0, -0.76, 1.3);
+    label(g, body, 'TypeScript', cream, 0, -0.76, 1.3, 'knit');
     return pins;
   },
   async 'Next.js'(g, m) {
@@ -274,25 +564,23 @@ const make = {
     const pocket = cloth(g, m, both([[-0.27, -1.08, 1], [-0.44, -1.38, 1], [-0.43, -1.45, 1]]), { over: body, puff: 0.035, r: 0.05 });
     await breath();
     for (const s of [-1, 1]) seam(g, pocket, [[s * 0.25, -1.12], [s * 0.33, -1.25], [s * 0.405, -1.38]], rope);
-    label(g, body, 'Next.js', cream, 0, -0.84, 0.98);
+    label(g, body, 'Next.js', cream, 0, -0.84, 0.98, 'thread');
     return pins;
   },
   async PostgreSQL(g, m) {
     const pins = [-0.62, 0.62], fold = drape(pins, 2, 0.035, 1), light = felt('#8fbcd6'), thread = mat('#eeb457');
     cloth(g, felt('#1f4f70'), both([[-0.78, 0.02, 1], [-0.76, -0.12, 1]]), { z: -0.07, puff: 0.03 });
     await breath();
-    // Штанины отдельными кусками: между ними живая щель, у паха мягкий заход.
-    const legs = [-1, 1].map(s => {
-      const half = [[-0.02, -0.12, 1], [-0.8, -0.1, 1], [-0.91, -0.5], [-0.96, -1.0], [-0.99, -1.84, 1], [-0.6, -1.88],
-        [-0.17, -1.85, 1], [-0.1, -1.35], [0.015, -0.93, 1]];
-      const leg = cloth(g, m, s < 0 ? half : mirror(half), { puff: 0.1, r: 0.2, z: s * 0.006, fold });
+    // Цельная ткань над разрезом между штанинами.
+    const half = [[-0.8, -0.1, 1], [-0.91, -0.5], [-0.96, -1.0], [-0.99, -1.84, 1], [-0.6, -1.88],
+      [-0.17, -1.85, 1], [-0.1, -1.35], [0, -0.93, 1]];
+    const body = cloth(g, m, [...half, ...mirror(half).slice(1)], { puff: 0.1, r: 0.2, fold });
+    for (const s of [-1, 1]) {
       const cuff = [[-1.02, -1.7, 1], [-0.6, -1.735], [-0.12, -1.71, 1], [-0.13, -1.91, 1], [-0.6, -1.94], [-1.035, -1.9, 1]];
       cloth(g, light, s < 0 ? cuff : mirror(cuff), { puff: 0.135, r: 0.06, z: 0.012, fold });
-      return leg;
-    });
+    }
     await breath();
-    const hips = { near: (x, y) => legs[x < 0 ? 0 : 1].near(x, y),
-      surf: (x, y) => fold(x, y) + 0.1 };
+    const hips = { surf: (x, y) => fold(x, y) + 0.1 };
     const band = cloth(g, m, both([[-0.8, 0.02, 1], [-0.825, -0.17, 1], [-0.4, -0.195]]), { puff: 0.125, r: 0.05, fold });
     for (const y of [-0.025, -0.145]) seam(g, band, [[-0.77, y], [0, y - 0.015], [0.77, y]], thread, 0.008);
     for (const s of [-1, 1]) {
@@ -303,10 +591,10 @@ const make = {
     seam(g, hips, [[0.13, -0.22], [0.13, -0.42], [0.02, -0.52]], thread);
     disk(g, brass, 0, -0.085, band.surf(0, -0.085) + 0.012, 0.062, 0.035);
     await breath();
-    label(g, hips, 'PostgreSQL', cream, 0, -0.71, 1.62);
+    label(g, body, 'PostgreSQL', cream, 0, -0.71, 1.62, 'leather');
     return pins;
   },
-  async Docker(g, m) {
+  async Docker(g, m, name) {
     // Пара носков: второй выглядывает из-за первого.
     const leg = [[-0.36, 0, 1], [-0.37, -0.5], [-0.38, -0.95], [-0.42, -1.16], [-0.62, -1.31], [-0.83, -1.44], [-0.95, -1.62],
       [-0.9, -1.8], [-0.72, -1.88], [-0.4, -1.83], [-0.05, -1.75], [0.27, -1.68], [0.47, -1.52], [0.53, -1.27], [0.5, -0.95],
@@ -326,7 +614,7 @@ const make = {
       if (!front) return;
       seam(p, toe, [[-0.655, -1.39], [-0.655, -1.6], [-0.56, -1.82]], navy);
       seam(p, heel, [[0.42, -1.16], [0.25, -1.36], [0.14, -1.62]], navy);
-      label(p, body, 'Docker', navy, 0.07, -0.79, 0.8);
+      label(p, body, name, navy, 0.07, -0.79, 0.8, 'knit');
     };
     const rear = group(g, 0.1, 0, -0.2);
     rear.rotation.z = 0.07;
@@ -335,19 +623,19 @@ const make = {
     return [-0.13, 0.31];
   },
   async Supabase(g, m) {
-    const pins = [-0.45, 0.45], fold = drape(pins, 1.3, 0.036, 3), legs = [];
+    const pins = [-0.45, 0.45], fold = drape(pins, 1.3, 0.036, 3);
+    // Цельная ткань над разрезом между штанинами.
+    const half = [[-0.68, -0.1, 1], [-0.79, -0.45], [-0.88, -0.85], [-0.95, -1.17, 1], [-0.55, -1.27],
+      [-0.13, -1.25, 1], [-0.07, -1.05], [0, -0.86, 1]];
+    const body = cloth(g, m, [...half, ...mirror(half).slice(1)], { puff: 0.1, r: 0.18, fold });
     for (const s of [-1, 1]) {
-      const half = [[-0.02, -0.12, 1], [-0.68, -0.1, 1], [-0.79, -0.45], [-0.88, -0.85], [-0.95, -1.17, 1], [-0.55, -1.27],
-        [-0.13, -1.25, 1], [-0.07, -1.05], [0.015, -0.86, 1]];
-      const leg = cloth(g, m, s < 0 ? half : mirror(half), { puff: 0.1, r: 0.18, z: s * 0.006, fold });
       const trim = [[-1.1, -1.075, 1], [-0.55, -1.165], [-0.0, -1.15, 1], [0, -1.4, 1], [-1.1, -1.4, 1]];
-      cloth(g, cream, s < 0 ? trim : mirror(trim), { over: leg, puff: 0.02, r: 0.03, step: 0.02 });
+      cloth(g, cream, s < 0 ? trim : mirror(trim), { over: body, puff: 0.02, r: 0.03, step: 0.02 });
       const side = [[-0.6, 0, 1], [-0.72, -0.45], [-0.82, -0.85], [-0.88, -1.13, 1], [-1.2, -1.1, 1], [-1.2, 0, 1]];
-      cloth(g, cream, s < 0 ? side : mirror(side), { over: leg, puff: 0.018, r: 0.03, step: 0.02 });
-      legs.push(leg);
+      cloth(g, cream, s < 0 ? side : mirror(side), { over: body, puff: 0.018, r: 0.03, step: 0.02 });
       await breath();
     }
-    const hips = { near: (x, y) => legs[x < 0 ? 0 : 1].near(x, y), surf: (x, y) => fold(x, y) + 0.1 };
+    const hips = { surf: (x, y) => fold(x, y) + 0.1 };
     const band = cloth(g, m, both([[-0.67, 0.03, 1], [-0.7, -0.19, 1], [-0.35, -0.215]]), { puff: 0.13, r: 0.08, step: 0.018,
       fold: (x, y) => fold(x, y) + knit(0.075, 0.024)(x) });
     for (const s of [-1, 1]) {
@@ -356,7 +644,7 @@ const make = {
       ball(g, cream, ...onto(hips, [end], 0.03)[0], 0.03);
     }
     await breath();
-    label(g, hips, 'Supabase', navy, 0, -0.64, 1.26);
+    label(g, body, 'Supabase', navy, 0, -0.64, 1.26, 'rubber');
     return pins;
   },
   async Python(g, m) {
@@ -372,14 +660,15 @@ const make = {
         const x = (i / 10 - 0.5) * (width - 0.1), sway = 0.03 * Math.sin(i * 2.4 + phase);
         cord(p, i % 2 ? rope : m, [[x, -length + 0.03, 0.03], [x + sway * 0.4, -length - 0.1, 0.05], [x + sway, -length - 0.23, 0.02]], 0.024);
       }
+      return panel;
     };
     const rear = group(g, 0.17, 0, -0.17);
     rear.rotation.z = 0.06;
     await end(rear, 1.3, 1.36, 2);
     await breath();
-    await end(g, 1.34, 1.02, 0);
+    const front = await end(g, 1.34, 1.02, 0);
     await breath();
-    label(g, { surf: (x, y) => 0.13 + 0.035 * Math.sin(x * 5) * Math.min(1, -y) }, 'Python', navy, 0, -0.38, 1.12);
+    label(g, front, 'Python', navy, 0, -0.38, 1.12, 'thread');
     return [-0.42, 0.42];
   },
   async 'Node.js'(g, m) {
@@ -388,9 +677,8 @@ const make = {
     await breath();
     const cuff = cloth(g, m, both([[-0.83, -1.12, 1], [-0.86, -1.36], [-0.82, -1.64, 1], [-0.4, -1.7]]), { puff: 0.3, r: 0.16, step: 0.02,
       fold: knit(0.082, 0.024) });
-    const base = { surf: (x, y) => cuff.surf(x, y) - knit(0.082, 0.024)(x) + 0.026 };
     await breath();
-    label(g, base, 'Node.js', cream, 0, -1.4, 1.3);
+    label(g, cuff, 'Node.js', cream, 0, -1.4, 1.3, 'thread');
     // Помпон из отдельных ниток.
     const tuft = new T.InstancedMesh(new T.CapsuleGeometry(0.02, 0.12, 2, 5), cream, 420), o = new T.Object3D(), rnd = seeded(9);
     for (let i = 0; i < 420; i++) {
@@ -412,8 +700,9 @@ const widths = { React: 1.802, TypeScript: 2.328, 'Next.js': 1.859, PostgreSQL: 
 export async function garment(parent, name, m, x, y, w, tilt) {
   const g = group(parent, x, y, 0.23);
   g.rotation.z = tilt;
-  g.scale.setScalar(Math.min(1.2, w / widths[name]));
-  const pegs = await make[name](g, m);
+  const style = name === 'PHP' ? 'Docker' : name;
+  g.scale.setScalar(Math.min(1.2, w / widths[style]));
+  const pegs = await make[style](g, m, name);
   await breath();
   for (const at of pegs) peg(g, at);
 }
