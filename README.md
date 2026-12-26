@@ -14,11 +14,14 @@ The other five are about my stack, late nights with bugs, Bishkek, chores nobody
 
 The name is a rule I try to live by: the second time I do a boring thing, I start writing code.
 
-<table>
-<tr><td width="50%"><img src="docs/1-board.webp" alt="The felt board on a table, with the figure, the dice and the cat"></td><td width="50%"><img src="docs/2-remotable.webp" alt="Remotable: the figure works from a boat on a felt sea"></td></tr>
-<tr><td width="50%"><img src="docs/3-prepka.webp" alt="Prepka: the figure cooks next to a weekly menu"></td><td width="50%"><img src="docs/4-na-sluh.webp" alt="Na sluh: the figure listens to podcasts by a radio"></td></tr>
-<tr><td width="50%"><img src="docs/5-night.webp" alt="Night: a bug crawls across the laptop screen"></td><td width="50%"><img src="docs/6-cat.webp" alt="A hand pets the cat"></td></tr>
-</table>
+<p align="center">
+<img src="docs/1-board.webp" width="49%" alt="The felt board on a table, with the figure, the dice and the cat">
+<img src="docs/2-remotable.webp" width="49%" alt="Remotable: the figure works from a boat on a felt sea">
+<img src="docs/3-prepka.webp" width="49%" alt="Prepka: the figure cooks next to a weekly menu">
+<img src="docs/4-na-sluh.webp" width="49%" alt="Na sluh: the figure listens to podcasts by a radio">
+<img src="docs/5-night.webp" width="49%" alt="Night: a bug crawls across the laptop screen">
+<img src="docs/6-cat.webp" width="49%" alt="A hand pets the cat">
+</p>
 
 ## Status
 
