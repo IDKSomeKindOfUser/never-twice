@@ -72,8 +72,9 @@ await load(0.56);
 const box = await makeBox({ stage, phone }); await load(0.6, 'cat'); const play = await makePlay({ stage, phone, hands, dice, hero });
 { const p = board.poke; board.poke = (name) => { if (calm) wake(2.5); return p(name); }; }
 let world = null; // мир, в котором идёт сцена; null на поле
+let replacingStack = null; // старый Stack, которого пересобираем после поворота: фигурка ещё занята им, но новый мир уже готовится
 // Спокойный режим считает вводом нажатия и poke в текущем мире, а point() — движение мыши для фонарика.
-const atlas = makeWorlds({ stage, hero, free: () => !world, moving: () => box.busy || play.busy || world?.mode === 'enter' || world?.mode === 'exit', made(id, w) {
+const atlas = makeWorlds({ stage, hero, free: () => !world || world === replacingStack, moving: () => box.busy || play.busy || world?.mode === 'enter' || world?.mode === 'exit', made(id, w) {
   const pk = w.poke; w.poke = (name, x) => { if (calm && world === w) wake(2.5); return pk(name, x); };
   if (w.point) { const pt = w.point; w.point = (x, y) => { if (calm && world === w) wake(0.6); return pt(x, y); }; }
   if (id === 'night') w.oncatch = (n) => ui.setNote(n < 3 ? `${n} ${t('of 3 bugs caught.')}` : t('All three caught. Good night.'));
@@ -103,7 +104,7 @@ const mx = new Spring(0, 0.8), my = new Spring(0, 0.8), free = new Spring(1, 0.7
 function cameraStep(dt) {
   mx.update(dt); my.update(dt); const led = sheet.out || box.busy || inWorld(); free.to(led || calm ? 0 : 1).update(dt);
   shot = box.camera() ?? (inWorld() ? world.camera() : at === 'box' && !box.time ? stage.view('box') : play.camera(stage.view('board')));
-  const near = petting.near; if (near && at !== 'inside' && at !== 'out') { const s = cat.state.pos, m = (v, g, k) => v.map((x, i) => x + (g[i] - x) * k * near); shot = { at: m(shot.at, [s.x, s.y + 14, s.z + 26], 0.5), to: m(shot.to, [s.x, petting.head.y - 3, s.z], 0.62), fov: shot.fov }; }
+  const near = petting.near; if (near && at !== 'inside' && at !== 'out') { const s = cat.state.pos, far = Math.tan((19 * Math.PI) / 180) / Math.tan((shot.fov * Math.PI) / 360), m = (v, g, k) => v.map((x, i) => x + (g[i] - x) * k * near); shot = { at: m(shot.at, [s.x, s.y + 14 * far, s.z + 26 * far], 0.5), to: m(shot.to, [s.x, petting.head.y - 3, s.z], 0.62), fov: shot.fov }; }
   a0.set(...shot.at); a0.x += mx.x * 1.4 * free.x; a0.y += my.x * 0.8 * free.x; stage.look(a0.toArray(), shot.to, shot.fov);
 }
 
@@ -125,10 +126,32 @@ async function start() {
 const until = async (p) => { waiting++; const late = setTimeout(() => ui.say(t('One moment, still sewing.')), 400); try { return await p; } catch (e) { console.warn(e); return null; } finally { clearTimeout(late); waiting--; } };
 /** Заранее собирает миры, куда вероятнее всего приведёт следующий бросок. */
 const guess = () => { if (!lazy) return; const odds = {}; for (let n = 2; n <= 12; n++) { const id = cells[(play.cell + n) % COUNT].island; if (atlas.has(id)) odds[id] = (odds[id] ?? 0) + 6 - Math.abs(7 - n); } atlas.guess(Object.keys(odds).sort((a, b) => odds[b] - odds[a]).slice(0, 2)); };
+const wideNow = () => innerWidth / innerHeight > 0.9;
+let stackJob = null;
+/** Stack собран под другое положение экрана: собирает новый и подменяет старый, не выходя из мира. */
+function keepStack() {
+  const cur = worlds.stack;
+  if (!cur || cur.wide === wideNow()) return null;
+  if (stackJob) return stackJob;
+  stackJob = (async () => {
+    try {
+      while (worlds.stack && worlds.stack.wide !== wideNow()) {
+        const old = worlds.stack; replacingStack = old;
+        let next;
+        try { next = await atlas.rebuild('stack'); } finally { if (replacingStack === old) replacingStack = null; }
+        while (world === old && old.mode !== 'in') await new Promise((r) => setTimeout(r, 30)); // даём стыку доиграть, иначе его ожидание повиснет
+        if (world === old) { old.dispose(); next.enter({ from: stage.view('board') }); next.finish(); world = next; }
+        else old.dispose();
+      }
+    } finally { stackJob = null; }
+  })();
+  return stackJob;
+}
 const split = (n) => { const a = clamp(1 + Math.floor(rnd() * 6), Math.max(1, n - 6), Math.min(6, n - 1)); return [a, n - a]; };
 const things = (id) => { const v = islands[id]; return board.names.filter((n) => { const p = board.props[n].position; return !/^(tree|spool|rules)/.test(n) && Math.hypot((p.x - v.x) / v.rx, (p.z - v.z) / v.rz) < 1.25; }); };
 async function travel(target, values) {
   if (at !== 'board' || busy) return; const my = ++turn; setBusy(true); board.hover(null); petting.drop(); const id = cells[target].island;
+  if (id === 'stack' && worlds.stack && worlds.stack.wide !== wideNow()) await keepStack();
   if (atlas.has(id)) atlas.need(id).catch(() => {});
   if (values) { if (dice.loaded || await until(within(dice.load().then(() => true), 'физика'))) await run(() => play.throwDice(values)); ui.roll(values); }
   if (target !== play.cell) await run(() => play.moveTo(target));
@@ -231,6 +254,7 @@ fit = () => {
   // телефон повернули: кот переезжает на место нового кадра
   if (wasShort !== undefined && short !== wasShort && at !== 'box') { job++; const [x, z, yaw] = catHome(); cat.place(x, TOP, z, yaw); cat.pose('sit'); }
   wasShort = short;
+  keepStack()?.catch((e) => console.warn(e));
 }; fit();
 const probes = () => ({ ...sheet.probes(), левая: hands.left.grip.getWorldPosition(V(0, 0, 0)).toArray(), камера: camera.position.toArray(), фигурка: hero.root.getWorldPosition(V(0, 0, 0)).toArray(), кот: cat.root.position.toArray(), рука: hands.right.grip.getWorldPosition(V(0, 0, 0)).toArray(), крышка: box.lid.getWorldPosition(V(0, 0, 0)).toArray() });
 window.game = { sfx, stage, cat, hands, box, dice, hero, board, play, worlds, need: atlas.need, atlas, ui, petting, sheet, readRules, putBack, petCat, start, roll, go, leave, skip, get at() { return at; }, get busy() { return busy; } };

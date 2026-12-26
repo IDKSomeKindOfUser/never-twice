@@ -15,7 +15,7 @@ export const VIEWS = { // [откуда, куда, угол]
   box: [[0, 23.5, 45], [0, 5.6, -3], 39], open: [[0, 23, 47], [0, 8.2, -2], 38], board: [[0, 28, 39], [0, 2.5, -6.2], 38],
 };
 /** Телефон боком: место кота [x, z] справа за кубиками и дальний край зоны кубиков. */
-export const SHORT_CAT = [24, -11], SHORT_DICE_FAR = 9;
+export const SHORT_CAT = [21, -9], SHORT_DICE_FAR = 9;
 export function makeStage(canvas, { phone = matchMedia('(max-width: 760px), (pointer: coarse)').matches } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -49,28 +49,28 @@ export function makeStage(canvas, { phone = matchMedia('(max-width: 760px), (poi
     if (s !== backScale) { backScale = s; back.geometry.dispose(); back.geometry = new THREE.PlaneGeometry(h * 2.4 * s, h * s); }
   };
   const look = (at, to, fov) => { camera.position.set(...at); camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(...to); };
-  // Телефон боком: экран низкий и широкий. Камера поля смотрит сверху под 45°, чтобы клетки не были плоскими;
-  // в кадр целиком входят поле с вещами, листок правил слева и вся зона, где могут лежать кубики после броска.
+  // Телефон боком: экран низкий и широкий. Камера поля смотрит под 30°, как на компьютере: видно стол и комнату за ним;
+  // в кадр целиком входят поле с вещами, листок правил слева и вся зона кубиков. Кот стоит за краем справа и в подгонку
+  // не входит: иначе поле мелкое.
   const FIT = (() => {
     const pts = [], addBox = (x0, x1, y0, y1, z0, z1, top = 60) => { for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) pts.push(Object.assign(new THREE.Vector3(x, y, z), { top })); };
     addBox(BOARD.x0, BOARD.x1, TOP, TOP + 3.4, BOARD.z0, BOARD.z1); // поле с вещами
     addBox(-23.63, -15.76, TOP, TOP + 0.57, -3.28, 6.43); // листок правил слева от поля
     addBox(16.5, 34, TOP, TOP + 1.65, -8.5, SHORT_DICE_FAR); // вся зона покоя кубиков справа от поля
-    addBox(SHORT_CAT[0] - 4, SHORT_CAT[0] + 4, TOP, TOP + 11, SHORT_CAT[1] - 3, SHORT_CAT[1] + 3, 4); // кот стоит между кнопками: ему можно до самого верха
     const [at, to, fov] = VIEWS.board, a = new THREE.Vector3(...at), b = new THREE.Vector3(...to);
     const fwd = b.clone().sub(a), dist = fwd.length(); fwd.normalize();
     const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
     const up = new THREE.Vector3().crossVectors(right, fwd);
-    const el = Math.PI / 4, f45 = new THREE.Vector3(0, -Math.sin(el), -Math.cos(el));
+    const el = Math.PI / 6, f45 = new THREE.Vector3(0, -Math.sin(el), -Math.cos(el));
     const r45 = new THREE.Vector3().crossVectors(f45, new THREE.Vector3(0, 1, 0)).normalize();
     const u45 = new THREE.Vector3().crossVectors(r45, f45);
-    const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2));
-    return { pts, fov, base: { fwd, right, up, dist, tan }, short: { fwd: f45, right: r45, up: u45, dist, tan } };
+    const tan = Math.tan(THREE.MathUtils.degToRad(fov / 2)), far = 22; // телефон боком: узкий угол отодвигает камеру, рука не лезет в объектив
+    return { pts, fov, base: { fwd, right, up, dist, tan }, short: { fwd: f45, right: r45, up: u45, dist, fov: far, tan: Math.tan(THREE.MathUtils.degToRad(far / 2)) } };
   })();
   let fw = 0, fh = 0, fv = null;
   /** Подгоняет камеру поля под точки мира в прямоугольнике экрана: сверху кнопки, снизу край экрана. */
   const fitBoard = (w, hh) => {
-    const L = 4, R = w - 4, T = 60, B = hh - 4, { pts, fov, short: { fwd, right, up, dist, tan } } = FIT;
+    const L = 4, R = w - 4, T = 60, B = hh - 4, { pts, short: { fwd, right, up, dist, fov, tan } } = FIT;
     const xmin = 2 * L / w - 1, xmax = 2 * R / w - 1, ymin = 1 - 2 * B / hh, ymax = 1 - 2 * T / hh;
     const kx = tan * (w / hh), ky = tan;
     const cs = pts.map((p) => [p.dot(right), p.dot(up), p.dot(fwd), 2 * (T - p.top) / hh]); // последнее: насколько точке можно выше кнопок

@@ -11,7 +11,7 @@ const LINKS = {
   telegram: { label: 'Telegram', url: 'https://t.me/Akuma_ali' },
   email: { label: 'Email', url: `mailto:${EMAIL}` },
   github: { label: 'GitHub', url: 'https://github.com/IDKSomeKindOfUser' },
-  resume: { label: 'Résumé', url: `${location.pathname.includes('/parts/') ? '../' : ''}resume/Alisher-Khodzhaev.pdf` },
+  resume: { label: 'Resume', url: `${location.pathname.includes('/parts/') ? '../' : ''}resume/Alisher-Khodzhaev.pdf` },
 };
 const out = (url, text) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${text}</a>`;
 

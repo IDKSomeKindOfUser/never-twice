@@ -33,11 +33,11 @@
 // Экран загрузки. Клетки пришиваются по мере настоящей загрузки, фигурка идёт следом.
 // Всё движение на transform и opacity: оно не замирает, пока страница собирает сцены.
 (() => {
-  const SIZE = 18549454, SRC = 'never-twice.js', FILES = null, N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
+  const SIZE = 18550932, SRC = 'never-twice.js', FILES = null, N = 10, HOP = 330, box = document.getElementById('load'), way = box.querySelector('.way'), man = box.querySelector('.man'), say = box.querySelector('.say'), bar = box.querySelector('progress');
   let lang = new URLSearchParams(location.search).get('lang'); try { lang ??= localStorage.getItem('nt-lang'); } catch {}
   lang = lang === 'ru' ? 'ru' : 'en'; window.NT_LANG = document.documentElement.lang = lang;
   const T = {
-    en: { get: 'Carrying the box in', parts: 'Taking out the pieces', cat: 'Waking the cat', sew: 'Sewing on the islands', set: 'Putting the board on the table', bar: 'Loading the game', bad: 'The box is stuck.', help: (a, b) => `The game did not start in this browser. ${a} or ${b}.`, again: 'Try again', tg: 'write to me on Telegram', mail: 'Email', cv: 'Résumé', see: 'My projects' },
+    en: { get: 'Carrying the box in', parts: 'Taking out the pieces', cat: 'Waking the cat', sew: 'Sewing on the islands', set: 'Putting the board on the table', bar: 'Loading the game', bad: 'The box is stuck.', help: (a, b) => `The game did not start in this browser. ${a} or ${b}.`, again: 'Try again', tg: 'write to me on Telegram', mail: 'Email', cv: 'Resume', see: 'My projects' },
     ru: { get: 'Несём коробку', parts: 'Достаём фигурки', cat: 'Будим кота', sew: 'Пришиваем острова', set: 'Кладём поле на стол', bar: 'Игра загружается', bad: 'Коробка не открылась.', help: (a, b) => `В этом браузере игра не запустилась. ${a} или ${b}.`, again: 'Попробуйте ещё раз', tg: 'напишите мне в Telegram', mail: 'Почта', cv: 'Резюме', see: 'Мои проекты' },
   }[lang];
   bar.setAttribute('aria-label', T.bar);

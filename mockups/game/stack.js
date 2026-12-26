@@ -806,8 +806,20 @@ export async function makeStack({ stage, phone = stage.phone, hero }) {
 
   const view = { at: [0, 0, 0], to: [0, 0, 0], fov: 38 }, tmpCam = still(cam.p), pack = (p) => { for (let i = 0; i < 3; i++) { view.at[i] = p[i]; view.to[i] = p[i + 3]; } view.fov = p[6]; return view; };
   const layout = () => {};
+  /** Убирает за собой: возвращает фигурку на поле, снимает пелену и освобождает геометрии. */
+  function dispose() {
+    stopDrum(0.2);
+    if (api.active || hero.root.parent === root) { api.active = true; swap(false); }
+    const geos = new Set();
+    scene.traverse((o) => { if (o.geometry) geos.add(o.geometry); });
+    for (const v of veils) { if (v.geometry) geos.add(v.geometry); v.removeFromParent(); }
+    for (const g of geos) g.dispose();
+    veilMat.dispose();
+    scene.clear(); root.clear(); veils.length = 0;
+    path = null; mode = 'board'; api.active = false;
+  }
   const api = {
-    scene, root, active: false, ready: null, enter, exit, poke, pick, layout,
+    scene, root, wide: WIDE, dispose, active: false, ready: null, enter, exit, poke, pick, layout,
     get mode() { return mode; },
     camera(t) { return pack(t === undefined || !path ? cam.p : path.at(t, tmpCam).p); },
     finish() {

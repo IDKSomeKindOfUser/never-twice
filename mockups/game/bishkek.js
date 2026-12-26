@@ -378,7 +378,10 @@ export async function makeBishkek({ stage, phone = stage.phone, hero }) {
   const view = (a) => {
     if (a > 0.9) { const k = Math.max(1, 1.6 / a); return { at: [8.664, 4.0 + 5.375 * k, 26.51 * k], to: [8.664, 4.0, 0], fov: 24 }; }
     if (uprightTablet()) return tabletFrame({ at: [3.6, 11.23, 47.85], to: [3.6, 1.52, 0], fov: 22 }, [22, 64, 372, 505], innerHeight - 334);
-    const k = Math.max(1.0, 0.462 / a); return { at: [3.6, 1.52 + 9.71 * k, 47.85 * k], to: [3.6, 1.52, 0], fov: 22 };
+    const k = Math.max(1.0, 0.462 / a), shot = { at: [3.6, 1.52 + 9.71 * k, 47.85 * k], to: [3.6, 1.52, 0], fov: 22 };
+    // Невысокий телефон: карточка с двумя кнопками закрыла бы юрту и фигурку, поэтому стенд целиком встаёт над ней.
+    const card = innerHeight - Math.min(302, 0.46 * innerHeight) - 14;
+    return 505 * innerHeight / 812 > card ? tabletFrame(shot, [22, 64, 372, 505], card, 62) : shot;
   };
   const heroPos = narrow ? [5.19 * AS, 0, 2.467 * AS] : [6.981, 0, 2.147], heroS = (narrow ? 1.524 : 1.425) * AS;
   const W = { art: null, resources: {}, tmp: V(), tmp2: V(), tmp3: V(), dummy: new THREE.Object3D() };

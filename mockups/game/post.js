@@ -110,7 +110,7 @@ async function resume(g, kit, lab) {
   kit.cut(g, fold, [[0.666, -2.006], [0.666, -1.471], [1.201, -1.471]], 0.031, 0.016).position.z = 0.074;
   box(g, brass, 0, -0.358, 0.079, 1.817, 0.047, 0.019);
   await breath();
-  await label(g, lab, t('Résumé'), 0, -0.81, 0.093, 2.5, 1.09375, 'paper');
+  await label(g, lab, t('Resume'), 0, -0.81, 0.093, 2.5, 1.09375, 'paper');
   for (let i = 0; i < 3; i++) box(g, sea, -0.139 - 0.093 * i, -1.258 - 0.17 * i, 0.08, 1.596 - 0.186 * i, 0.041, 0.023);
   await breath();
   await bake(g); noCast(g, [brass, fold]);
@@ -201,7 +201,7 @@ function cutP(p, m, pts, depth) {
 const ITEMS = [
   { name: 'telegram', x: -2.987, color: blue, label: 'Telegram' },
   { name: 'github', x: 0, color: navy, label: 'GitHub' },
-  { name: 'resume', x: 2.984, color: null, label: 'Résumé' },
+  { name: 'resume', x: 2.984, color: null, label: 'Resume' },
 ];
 const LINKS = { telegram: 'telegram', github: 'github', resume: 'resume', email: 'email' };
 const DROP0 = 1.3, FLAG_DOWN = -1.25;

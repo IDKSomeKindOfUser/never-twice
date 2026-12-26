@@ -35,7 +35,7 @@ export async function compiled(programs) {
 }
 
 export function makeWorlds({ stage, hero, free = () => true, moving = () => false, made = () => {} }) {
-  const { renderer, camera, scene, phone } = stage, done = {}, jobs = {}; let first = null, gate = null, wake = () => {}, turns = 0; // мир, которого ждёт игрок: остальные уступают ему очередь и ждут у ворот
+  const { renderer, camera, scene, phone } = stage, done = {}, jobs = {}, replace = {}; let first = null, gate = null, wake = () => {}, turns = 0; // мир, которого ждёт игрок: остальные уступают ему очередь и ждут у ворот
   addEventListener('resize', () => { turns++; });
   // Мир, который никто пока не ждёт, молчит, пока на экране крупное движение: куски подготовки сбивали кадры.
   const turn = async (id) => { while (first ? first !== id : moving()) await (first ? gate : pause(60)); await breath(); };
@@ -68,16 +68,24 @@ export function makeWorlds({ stage, hero, free = () => true, moving = () => fals
   }
   let wanted = [], guessing = false;
   const start = (id) => (jobs[id] ??= build(id).catch((e) => { delete jobs[id]; throw e; }));
+  /** Собирает мир заново, пока старый ещё в строю: новый встанет в done, когда будет готов. */
+  async function rebuild(id) {
+    if (replace[id]) return replace[id];
+    if (!done[id]) return start(id);
+    const p = build(id).then((w) => { delete replace[id]; return w; }, (e) => { delete replace[id]; throw e; });
+    replace[id] = p; jobs[id] = p; return p;
+  }
   return {
-    done, has: (id) => id in MAKE,
+    done, has: (id) => id in MAKE, rebuild,
     /** Мир нужен сейчас: остальные ждут, пока он не соберётся. */
     async need(id, waits = true) {
+      if (replace[id]) return await (waits ? within(replace[id], id) : replace[id]);
       if (done[id]) return done[id]; wake(); const mine = gate = new Promise((r) => { wake = r; }); first = id;
       try { return await (waits ? within(start(id), id) : start(id)); } finally { if (gate === mine) { first = null; wake(); } }
     },
     /** Собирает вероятные миры по одному, пока игроку ничего не нужно. Новый прогноз отменяет ещё не начатое из старого. */
-    async guess(ids) { wanted = ids.slice(); if (guessing) return; guessing = true; for (let id; (id = wanted.shift());) if (!done[id]) await within(start(id), id, false).catch(() => {}); guessing = false; },
+    async guess(ids) { wanted = ids.slice(); if (guessing) return; guessing = true; for (let id; (id = wanted.shift());) if (!done[id] && !replace[id]) await within(start(id), id, false).catch(() => {}); guessing = false; },
     /** Главный поток занят подготовкой прямо сейчас. */
-    get busy() { return Object.keys(jobs).some((id) => !done[id]); }, pace,
+    get busy() { return Object.keys(replace).length > 0 || Object.keys(jobs).some((id) => !done[id]); }, pace,
   };
 }

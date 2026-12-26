@@ -309,7 +309,7 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
   function park() { setHand([OUT.x, OUT.y, OUT.z, -0.4, -0.3, -0.85, 0.1, 0.95, -0.3], V()); hand.place(hp, hq); job = null; }
   offT = offD; stand(0); park();
   /** Локоть держится справа, но не дальше от оси кисти, чем гнётся запястье. */
-  const bend = () => { const m = act.kind === 'move', k = m ? 0.35 : 0.78; a.set(0, -1, 0).applyQuaternion(hq).multiplyScalar(k); a.x += (m ? 0.62 : 0.8) * (1 - k); a.y += (m ? 0.42 : 0.05) * (1 - k); a.z += (m ? 0.68 : 0.6) * (1 - k); elbow.copy(a.normalize()).multiplyScalar(24).add(hp); elbow.y = Math.max(elbow.y, 5); return elbow; };
+  const bend = () => { const m = act.kind === 'move', k = m ? 0.35 : 0.78; a.set(0, -1, 0).applyQuaternion(hq).multiplyScalar(k); a.x += (m ? 0.62 : 0.8) * (1 - k); a.y += (m ? 0.42 : 0.05) * (1 - k); a.z += (m ? 0.68 : 0.6) * (1 - k); if (!m && stage?.short?.()) { a.x *= 0.45; a.z += 0.3; } elbow.copy(a.normalize()).multiplyScalar(24).add(hp); elbow.y = Math.max(elbow.y, 5); return elbow; };
   const base = V();
   return {
     root,
@@ -323,7 +323,7 @@ export async function makePlay({ stage, phone = stage?.phone, hands, dice, hero 
         const w = clamp(pan.x, 0, 1); if (w <= 1e-4) return { at: view.at.slice(), to: view.to.slice(), fov: view.fov };
         const A = V(...view.at), T = V(...view.to), dir = T.sub(A), dist = dir.length(); dir.normalize();
         const up = V(0, -dir.z, dir.y);
-        A.x += 20 * w; A.addScaledVector(up, -2 * w); return { at: A.toArray(), to: A.addScaledVector(dir, dist).toArray(), fov: view.fov };
+        A.x += 15 * w; A.addScaledVector(up, -2 * w); return { at: A.toArray(), to: A.addScaledVector(dir, dist).toArray(), fov: view.fov };
       }
       const w = pan.x, k = phone ? 0.62 : 0.94, t = base.set(...view.to), at = V(...view.at).sub(t).multiplyScalar(lerp(1, k, w)); t.x += (phone ? 21 : 8.5) * w; t.z += 5 * w; return { at: at.add(t).toArray(), to: t.toArray(), fov: view.fov };
     },
