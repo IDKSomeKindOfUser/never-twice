@@ -163,7 +163,7 @@ function petCat() { if (calm) wake(2.5); idle = 0; if (busy || calm || cat.state
 let job = 0, idle = 0; const LANE = -23;
 const catHome = () => (stage.short() ? [...SHORT_CAT, -0.5] : [11, LANE, 0.25]); // на телефоне боком кот за полем не влезает в кадр
 const act = async (f) => { const id = ++job; idle = 0; await f(() => id === job); };
-const catEnter = () => act(async (ok) => { const [x, z, yaw] = catHome(); if (calm) { cat.place(x, TOP, z, yaw); cat.pose('sit'); return; } await cat.jumpTo(x, TOP, z, yaw); if (ok()) cat.pose('sit'); });
+const catEnter = () => act(async (ok) => { const [x, z, yaw] = catHome(); if (calm) { cat.place(x, TOP, z, yaw); cat.pose('sit'); return; } if (stage.short()) cat.place(x, -8.6, -33, 0); await cat.jumpTo(x, TOP, z, 0.25); if (ok()) cat.pose('sit'); });
 const roomToLie = () => Math.cos(cat.state.yaw) < 0.3; // мордой к полю кот не ложится: вытянутые лапы прошли бы сквозь фигурки
 const catWalk = (x, z) => { catStep.next = 45 + rnd() * 45; return act(async (ok) => { if (await cat.walkTo(clamp(x, -34, 34), clamp(z, -25, LANE)) && ok()) cat.pose(rnd() < 0.5 || !roomToLie() ? 'sit' : 'lie'); }); };
 function catStep(dt) {

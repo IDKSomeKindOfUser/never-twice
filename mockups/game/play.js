@@ -399,7 +399,7 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
     const w = span(p, TAKE - 0.5, TAKE), tilt = lagged(p, 1.5, 2.78, 0.13), life = calm ? 0 : 0.012 * w; F.scale = home.scale * lerp(1, goal.scale, span(p, 1.7, 2.9)); F.yaw = home.yaw * (1 - span(p, 1.3, 2.6)); F.relief = lerp(1, 0.3, span(p, 1.2, 2.6));
     F.th = 0.66 * span(p, 0.72, 1.2) * (1 - span(p, 1.75, 2.45)); F.L = lerp(4, 17, span(p, 0.8, 2.1)); F.pitch = (v) => goal.pitch * tilt(v) + life * Math.sin(clock * 1.5 - 0.7 - 0.12 * v);
     F.roll = -0.13 * span(p, 1.95, 2.2) * (1 - span(p, 2.45, 2.8)) + life * 0.6 * Math.sin(clock * 0.83); F.sag = 0.006 * span(p, 1.6, 2.1) + 0.004 * span(p, 2.3, 2.9);
-    const d = 1.1 * span(p, 0.74, 1.2) + 2.4 * span(p, 1.05, 1.9); F.T.copy(nearHome).addScaledVector(ad.set(-Math.sin(home.yaw), 0, -Math.cos(home.yaw)), -d); profile();
+    const d = (1.1 * span(p, 0.74, 1.2) + 2.4 * span(p, 1.05, 1.9)) * (stage.short?.() ? 0.3 : 1); F.T.copy(nearHome).addScaledVector(ad.set(-Math.sin(home.yaw), 0, -Math.cos(home.yaw)), -d); profile();
     const air = span(p, 1.36, 1.8); if (air > 0) { takePath(p, o3); pinAt(HH, tmp.set(...o3), air); } breathe(w);
   }
   function shapeBack(p) {
@@ -457,10 +457,10 @@ export function makeSheet({ stage, hands, sheet, calm = false }) {
   function handsBack(p) {
     const r = out.right, l = out.left;
     // левая отпускает, когда ближний край уже стоит на столе, и дальше не идёт за падающим листом
-    const stay = p < 0.8 ? p : 0.8 + 0.2 * (1 - Math.exp((0.8 - p) / 0.2)); if (p > 0.8) shapeBack(stay); onSide(-1, l, 0, 0.42, lerp(VH, 0.52 * LEN, span(stay, 0.1, 0.8))); if (p > 0.8) shapeBack(p); { const k = span(p, 1.04, 1.85); l.pos.addScaledVector(A.x, -3.2 * span(p, 1.0, 1.3)); if (k > 0) { l.pos.lerp(ends.left, k); l.pos.y += 3 * Math.sin(Math.PI * k) ** 2; l.quat.slerp(HOVER.leftDown, k); } } mix(chan.left, HOLDP, LOOSE, span(p, 0.84, 1.12)); if (p > 1.2) mix(chan.left, LOOSE, REST, span(p, 1.2, 1.6));
-    onSide(1, r); r.pos.addScaledVector(A.x, 3.4 * span(p, 0.4, 0.66)); { // отпустила, поднялась над листом и пригладила его пальцами
+    const stay = p < 0.8 ? p : 0.8 + 0.2 * (1 - Math.exp((0.8 - p) / 0.2)); if (p > 0.8) shapeBack(stay); onSide(-1, l, 1.3 * span(stay, 0.15, 0.55), 0.42, lerp(VH, 0.45 * LEN, span(stay, 0.1, 0.8))); if (p > 0.8) shapeBack(p); { const k = span(p, 1.04, 1.85); l.pos.addScaledVector(A.x, -3.2 * span(p, 1.0, 1.3)); if (k > 0) { l.pos.lerp(ends.left, k); l.pos.y += 3 * Math.sin(Math.PI * k) ** 2; l.quat.slerp(HOVER.leftDown, k); } } mix(chan.left, HOLDP, LOOSE, span(p, 0.84, 1.12)); if (p > 1.2) mix(chan.left, LOOSE, REST, span(p, 1.2, 1.6));
+    onSide(1, r); r.pos.addScaledVector(A.x, 5.4 * span(p, 0.36, 0.7)); { // отпустила, поднялась над листом и пригладила его пальцами
       const rub = span(p, 1.66, 2.22); surf(lerp(-1.3, 1.1, rub), lerp(5.6, 3.1, rub), A, 0.2); e.set(-0.42, 0, -0.9).normalize(); tmp.copy(e).multiplyScalar(Math.cos(PALM_TILT)).setY(-Math.sin(PALM_TILT)); n.copy(e).multiplyScalar(-Math.sin(PALM_TILT)).setY(-Math.cos(PALM_TILT)); g1.quat.copy(aim(tmp, n)); g1.pos.copy(padMid).applyQuaternion(g1.quat).negate().add(A.p); g1.pos.y += 0.06 + 4 * (1 - span(p, 1.2, 1.68)) + 2.4 * span(p, 2.16, 2.4); g1.pos.z += 6 * (1 - span(p, 1.05, 1.6));
-      const k = span(p, 0.52, 1.4); if (k > 0) { onSide(1, g2); g2.pos.copy(r.pos); g2.quat.copy(r.quat); between(r, g2, g1, k); const m = Math.sin(Math.PI * k) ** 2; r.pos.addScaledVector(A.n, 2.5 * m).addScaledVector(A.x, 2.5 * m); }
+      const k = span(p, 0.66, 1.4); if (k > 0) { onSide(1, g2); g2.pos.copy(r.pos); g2.quat.copy(r.quat); between(r, g2, g1, k); const m = Math.sin(Math.PI * k) ** 2; r.pos.addScaledVector(A.n, 2.5 * m).addScaledVector(A.x, 2.5 * m); }
       const z = span(p, 2.14, BACK); if (z > 0) { r.pos.lerp(ends.right, z); r.quat.slerp(HOVER.right, z); } }
     const c = chan.right; mix(c, HOLDP, LOOSE, span(p, 0.32, 0.48)); if (p > 0.75) mix(c, LOOSE, palm, span(p, 0.75, 1.35)); if (p > 2.2) mix(c, palm, REST, span(p, 2.2, 2.6));
     bendArm('right', span(p, 0.6, 1.2)); bendArm('left', span(p, 1.2, 1.7));
